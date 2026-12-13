@@ -40,15 +40,23 @@ def sha(s: str) -> str:
 
 
 def kernel_config(text: str) -> str:
-    """The real brain's config with the kernel's runtime folder. A migrated brain may keep its own (personal-brain:
-    `.brain/runtime`); hooks follow `paths.runtime`, the tests look in the kernel's (personal-brain trial 0.3.57:
-    86 failures). The tests check the kernel, not the hosting brain's choices."""
-    m = re.search(r"(```json brain-config\n)(.*?)(\n```)", text, re.S)
+    """The real brain's config with the kernel's runtime folder and language. A migrated brain may keep its own
+    runtime folder (personal-brain: `.brain/runtime`); hooks follow `paths.runtime`, the tests look in the kernel's
+    (personal-brain trial 0.3.57: 86 failures). The hook texts the tests expect are Italian; a brain set to another
+    `conversation_language` failed 27 of them (work-brain update to 0.3.70; Pangea 0.3.71 R5b), so the fixture
+    pins "it". The tests check the kernel, not the hosting brain's choices."""
+    m = re.search(r"(```json brain-config[ \t]*\n)(.*?)(\n```)", text, re.S)
     if not m:
         return text
     conf = json.loads(m.group(2))
+    changed = False
     if isinstance(conf.get("paths"), dict) and conf["paths"].get("runtime", ".brain/runtime.nosync") != ".brain/runtime.nosync":
         conf["paths"]["runtime"] = ".brain/runtime.nosync"
+        changed = True
+    if conf.get("conversation_language", "it") != "it":
+        conf["conversation_language"] = "it"
+        changed = True
+    if changed:
         return text[:m.start(2)] + json.dumps(conf, indent=2, ensure_ascii=False) + text[m.end(2):]
     return text
 

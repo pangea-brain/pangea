@@ -437,6 +437,12 @@ def _code_size_config(cfg: dict, out: list):
     return cap, patterns
 
 
+# Archives a migration or an update keeps (the old kernel as it was): history, not live code. The code-size cap
+# leaves them out, and a secret in their text is a warning, never an error (Pangea 0.3.71 R1: coach-brain's archived
+# old test script, with a fake client secret and 1765 lines, failed the migrate). Every other check still reads them.
+ARCHIVES = ".brain/backups/"
+
+
 def code_size_findings(root: Path, cfg: dict, tree=None) -> list:
     """K3 (Pangea item 56, migration 0086): a code file over the cap, unless config
     `lint.code_file_exceptions` declares it (path or glob -> reason). Generated `*.d.ts` are skipped.
@@ -448,7 +454,7 @@ def code_size_findings(root: Path, cfg: dict, tree=None) -> list:
     cap, patterns = _code_size_config(cfg, out)
     matched, needed = set(), set()
     for rel in sorted((tree if tree is not None else _tree(root))[0]):
-        if Path(rel).suffix not in CODE_EXTS or rel.endswith(".d.ts"):
+        if Path(rel).suffix not in CODE_EXTS or rel.endswith(".d.ts") or rel.startswith(ARCHIVES):
             continue
         hits = [p for p in patterns if fnmatch.fnmatchcase(rel, p)]
         matched.update(hits)
@@ -751,7 +757,11 @@ def check(root: Path, bootstrap: bool, today: dt.date, pre_push: bool = False):
             hit = scan_secrets(p.read_text(encoding="utf-8"))
         except (UnicodeDecodeError, OSError):
             continue
-        if hit:
+        if hit and rel.startswith(ARCHIVES):
+            # an archive is not live code (Pangea 0.3.71 R1): never an error, but still named, since it is
+            # committed and pushed (review 2026-12-13); a secret-like file name above still counts
+            W.append(f"possible secret ({hit}) in an archive, {rel}: check it is a fake one, or move it out of Git")
+        elif hit:
             E.append(f"possible secret ({hit}) in {rel}")
     # iCloud conflict duplicates / evicted placeholders; git fsck before a push
     ie, iw = icloud_findings(root)

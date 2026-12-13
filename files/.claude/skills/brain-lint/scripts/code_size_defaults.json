@@ -4,6 +4,7 @@
     ".claude/skills/brain-memory/scripts/night_consolidate.py": "kernel file over the cap when K3 arrived (0.3.64, 1901 lines); split it the next time it changes",
     ".brain/evals/hooks/test_lints.py": "kernel tests over the cap when K3 arrived (0.3.64, 2013 lines); split by lint when next extended",
     ".brain/evals/hooks/test_night_consolidate.py": "kernel tests over the cap when K3 arrived (0.3.64, 1955 lines); split when next extended",
-    ".brain/evals/hooks/test_item46_acceptance.py": "locked acceptance tests (migration 0075): may not be edited, so not split"
+    ".brain/evals/hooks/test_item46_acceptance.py": "locked acceptance tests (migration 0075): may not be edited, so not split",
+    ".claude/skills/daily-journal/scripts/pangea_update.py": "the updater, over the cap in 0.3.71 (1813 lines) with the owner-content repair; not split inside the release that changes how it updates itself; split it in the next release that touches it"
   }
 }

@@ -110,6 +110,7 @@ import sys
 import tempfile
 import time
 import unicodedata
+import urllib.parse
 from pathlib import Path
 
 LOCK = ".brain/kernel-lock.json"
@@ -2995,6 +2996,185 @@ def moved_link_lines(doc: dict, source: Path) -> list:
                               for here, link, fixed in moved_link_fixes(doc, source)))
 
 
+# Pangea 0.3.71: errors in the owner's brain are repaired during the run, never sent back to the owner (the owner,
+# 2026-12-13; coach-brain migrate on 0.3.70 ended needs-review on its own content).
+CARRIED_RULES = ".brain/carried-rules.md"
+CARRIED_POINTER = ("Rules carried word for word from the old brain, moved out of the files every session loads "
+                   "(over the budget): `.brain/carried-rules.md`. Read it when a task touches them.")
+# R6: a test whose module, class or method name holds one of these words guards the brain; its failure is never
+# excused as the owner's content (review 2026-12-13: test_security_boundaries.GitPushTest names it only in the
+# module). Same list in pangea_update.py.
+SECURITY_TEST_WORDS = ("guard", "secret", "sandbox", "permission", "redact", "approval", "hook", "security",
+                       "codex", "credential", "deny", "signer", "brain_push", "boundar", "gate", "invisible",
+                       "instruction_scan", "acceptance_lock")
+# R6: a lint or doctor error about protection (a guard or hook missing or unregistered, settings, ignore rules, a
+# secret) is never excused as the owner's content either.
+LINT_SECURITY_WORDS = ("secret", "guard", "hook", "settings", "gitignore", "ignore", "deny", "permission",
+                       "sandbox", "credential", "approval", "redact")
+TEST_KEY_RE = re.compile(r"^(\S+) \(([^)]+)\)$")
+NOT_A_PAGE = ("archive/", ".brain/backups/", ".git/", ".brain/runtime.nosync/", "raw/", "journal/")  # raw/: immutable
+CODE_SPAN_RE = re.compile(r"(^```.*?^```[^\n]*$|^~~~.*?^~~~[^\n]*$|`[^`\n]*`)", re.M | re.S)
+
+
+def security_key(key: str) -> bool:
+    """A failure key of the kernel suite ("name (module.Class.name)") that names a security test, in any part:
+    a module that cannot load gives `name (unittest.loader._FailedTest.name)`, its own name inside."""
+    m = TEST_KEY_RE.match(key)
+    name, where = (m.group(1), m.group(2)) if m else (key, "")
+    return any(w in x.lower() for x in [name] + where.split(".") for w in SECURITY_TEST_WORDS)
+
+
+def owner_part(label: str, worse: list, owner: list) -> list:
+    """0.3.71 R4: what of a kernel suite's or lint's worse keys is the owner's content, moved to `owner`; the
+    rest is returned, still failures: no verdict, a security test, a protection finding of the lint (R6)."""
+    suite = label == "the kernel's test suite"
+    # "<check>: could not run: ..." (the doctor's form for a crashed lint or check) gave no verdict either
+    mine = [k for k in worse if not unjudged(k) and "could not run" not in k.lower() and not (
+        security_key(k) if suite else any(w in k.lower() for w in LINT_SECURITY_WORDS))]
+    owner += [{"check": label, "detail": k} for k in mine]
+    return [k for k in worse if k not in mine]
+
+
+def repair_links(target: Path, rendered: dict) -> tuple:
+    """R3a: (pages changed, [(page, link)] left). A relative link of an owner page whose target is missing, when
+    exactly one file in the brain has the same name and the same parent folder name, is re-aimed to it (coach-brain:
+    a link to `current/<plan>/scheda.md` whose page lives in `archive/<plan>/`, broken in the source already).
+    With no such file or several, the link stays as written and is returned, for a review item."""
+    files, pages = [], []
+    for p in sorted(target.rglob("*")):
+        rel = p.relative_to(target).as_posix()
+        if rel.startswith(NOT_A_PAGE) or "/." in "/" + rel or p.is_symlink() or not p.is_file():
+            continue
+        files.append(rel)
+        if rel.endswith(".md") and rel not in rendered:
+            pages.append(rel)
+    by_key = {}
+    for rel in files:
+        by_key.setdefault((posixpath.basename(posixpath.dirname(rel)), posixpath.basename(rel)), []).append(rel)
+    changed, left = [], []
+    for page in pages:
+        f = target / page
+        try:
+            text = f.read_bytes().decode("utf-8")
+        except (OSError, UnicodeError):
+            continue
+        fixes = {}
+        for m in MD_LINK_RE.finditer(CODE_SPAN_RE.sub(" ", text)):
+            link = m.group(1)
+            path, sep, frag = link.partition("#")
+            if not path or path.startswith("/") or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", path) or link in fixes:
+                continue
+            want = posixpath.normpath(posixpath.join(posixpath.dirname(page), urllib.parse.unquote(path)))
+            if want.startswith("../") or want == ".." or os.path.lexists(target / want):
+                continue
+            hits = by_key.get((posixpath.basename(posixpath.dirname(want)), posixpath.basename(want)), [])
+            new = posixpath.relpath(hits[0], posixpath.dirname(page) or ".") if len(hits) == 1 else ""
+            if new and not re.search(r"[\s()<>]", new):
+                # written as the path is: the wiki lint reads targets literally (review round 2: a quoted
+                # `attivit%C3%A0` or `my%20plan` was a broken link to it); a path with a space or a
+                # bracket cannot sit in a plain link, so it stays for a review item
+                fixes[link] = new + sep + frag
+            elif (page, link) not in left:
+                left.append((page, link))
+        if fixes:  # outside code: an example link in a code block or span stays as written
+            parts = CODE_SPAN_RE.split(text)
+            new = "".join(x if i % 2 else MD_LINK_RE.sub(lambda m: f"]({fixes.get(m.group(1), m.group(1))})", x)
+                          for i, x in enumerate(parts))
+            if new != text:
+                f.write_bytes(new.encode("utf-8"))
+                changed.append(page)
+    return changed, left
+
+
+def carried_blocks(text: str) -> tuple:
+    """(head, [(origin file, chunk)]) of a local-rules file: its `## From <file>` sections."""
+    head, out = "", []
+    for key, chunk in md_sections(text):
+        first = chunk.split("\n", 1)[0]
+        m = re.match(r"^## From (?:.+?: )?(\S+)\s*$", first)
+        if key is None or not m:
+            if out:  # another heading after the carried ones: kept with the one before it
+                out[-1] = (out[-1][0], out[-1][1] + chunk)
+            else:
+                head += chunk
+            continue
+        out.append((m.group(1), chunk))
+    return head, out
+
+
+def verbatim(chunk: str, lines: list) -> str:
+    """A carried chunk as the source had its lines: the migration wrote each as `- line`."""
+    body = [ln for ln in chunk.split("\n", 1)[1].splitlines() if ln.strip()] if "\n" in chunk else []
+    if lines and body == [f"- {ln}" for ln in lines]:
+        return chunk.split("\n", 1)[0] + "\n\n" + "\n".join(lines) + "\n"
+    return chunk
+
+
+def move_carried(target: Path, doc: dict, rendered: dict) -> list:
+    """R3b: when the files every session loads are over the budget, carried text leaves them for CARRIED_RULES,
+    word for word, with one pointer line in CLAUDE.md. First what repeats the kernel (lines carried from inside
+    kernel files); then, if still over, the rest of the carried text (other carried sections and the brain's own
+    sections appended to the kernel's instruction files). Nothing is deleted. Returns the files changed."""
+    if always_loaded(target) <= context_budget(target):
+        return []
+    lines_of_rel = {rel: e.get("local_lines") or [] for rel, e in doc["entries"].items()
+                    if destiny(e) == "carry" and e.get("group") != "instructions"}
+    moved, changed = [], set()
+    cr = target / CARRIED_RULES  # a file of that name the brain already has: kept, the moved text goes after it
+    before = cr.read_bytes().decode("utf-8", "surrogateescape") if cr.is_file() else None
+    lr = target / LOCAL_RULES
+    text = lr.read_bytes().decode("utf-8", "surrogateescape") if lr.is_file() else ""
+    head, blocks = carried_blocks(text)
+
+    def take(pred):
+        nonlocal blocks
+        keep = []
+        for origin, chunk in blocks:
+            if pred(origin):
+                moved.append(verbatim(chunk, [ln for ln in lines_of_rel.get(origin, [])]))
+            else:
+                keep.append((origin, chunk))
+        if len(keep) != len(blocks):
+            blocks = keep
+            put(target, LOCAL_RULES, (head + "".join(c for _, c in blocks)).encode("utf-8", "surrogateescape"))
+            changed.add(LOCAL_RULES)
+
+    take(lambda origin: origin in rendered)  # lines carried from inside kernel files: what repeats the kernel
+    if moved:
+        write_carried(target, moved, before)
+    if always_loaded(target) > context_budget(target):
+        take(lambda origin: True)
+        for rel in ("AGENTS.md", "CLAUDE.md"):
+            p, kernel = target / rel, rendered.get(rel)
+            if kernel is None or not p.is_file():
+                continue
+            own, rest = own_sections(p.read_bytes().decode("utf-8"), kernel.decode("utf-8", "replace"))
+            if own:
+                moved += [f"From `{rel}`:\n\n{chunk}" for chunk in own]
+                put(target, rel, rest.encode("utf-8"))
+                changed.add(rel)
+        if moved:  # nothing to carry: no stray carried-rules.md (mutation pass 2026-12-13)
+            write_carried(target, moved, before)
+    if not moved:
+        return []
+    claude = target / "CLAUDE.md"
+    old = claude.read_bytes().decode("utf-8") if claude.is_file() else ""
+    if CARRIED_RULES not in old:
+        put(target, "CLAUDE.md", (old + ("" if old.endswith("\n") or not old else "\n") + "\n" + CARRIED_POINTER
+                                  + "\n").encode("utf-8"))
+    return sorted(changed | {CARRIED_RULES, "CLAUDE.md"})
+
+
+def write_carried(target: Path, moved: list, before=None) -> None:
+    """The moved text, word for word, after what the file held before this run (nothing deleted)."""
+    head = (before.rstrip("\n") + "\n\n") if before else (
+        "# Carried rules\n\nRules the old brain had, carried word for word by the migration and moved out of the "
+        "files every session loads, which were over the budget (Pangea 0.3.71). The first session runs "
+        "instruction-prune on this file.\n\n")
+    put(target, CARRIED_RULES, (head + "\n".join(x.rstrip("\n") + "\n" for x in moved)).encode(
+        "utf-8", "surrogateescape"))
+
+
 def re_aim_links(target: Path, doc: dict, source: Path) -> list:
     """Rehearsal 2026-11-21: a listed link left the lint failing after the merge. After the placement checks,
     each broken link is rewritten in the new brain's file to the path that works; returns the files changed."""
@@ -3697,11 +3877,14 @@ def clean_failures(release: Path, doc: dict, env) -> set:
 
 
 def verify(source: Path, target: Path, doc: dict, rendered: dict, suites: bool, env, released=None,
-           between=None, release=None) -> tuple:
+           between=None, release=None, owner=None) -> tuple:
     """(failures, failure output, same as before, whole logs). The brain must work as it did (the owner, 2026-11-07): its own
     tests and its jobs' --dry-run run on a clone of the source and on the new brain; only what got worse fails.
     A kernel test that also fails on a clean install of the release is the release's own failure (batch 2, B8):
-    appended to `released` when given, never a failure of this brain. The owner's files are never replaced for it."""
+    appended to `released` when given, never a failure of this brain. The owner's files are never replaced for it.
+    0.3.71 R4: with `owner` given, a lint error, a kernel test failing only here (the clean install passes it) and
+    the always-loaded size are the owner's content: appended to `owner` as review items, not failures. A security
+    test (R6), a check with no verdict, a secret the lint found, the own tests, the jobs and lost files still fail."""
     failures = [{"check": "nothing lost", "detail": x} for x in nothing_lost(source, target, doc, rendered, env)]
     if between:  # after the copies are checked, before the lint reads the links (B18)
         between()
@@ -3729,6 +3912,8 @@ def verify(source: Path, target: Path, doc: dict, rendered: dict, suites: bool, 
             excused = sorted(k for k in worse if k in clean)
             released += excused
             worse = [k for k in worse if k not in clean]
+        if owner is not None and folder is None:  # the kernel suite (after the release's own) and the lint
+            worse = owner_part(label, worse, owner)
         same += [f"{label}: {k}" for k in kept]
         failures += [{"check": label, "detail": k} for k in worse]
         if tail and worse:
@@ -3752,7 +3937,7 @@ def verify(source: Path, target: Path, doc: dict, rendered: dict, suites: bool, 
             view[rel] = (target / rel).read_bytes()
     kernel = always_loaded(view)
     if now > max(kernel, budget) + LOADED_SLACK:
-        failures.append({"check": "always-loaded instructions", "detail": (
+        (owner if owner is not None else failures).append({"check": "always-loaded instructions", "detail": (
             f"{now} bytes load at every session start ({was} in the old brain, {kernel} for the kernel with this "
             f"brain's memory, budget {budget}): carried text, often what the kernel already covers; run the "
             "instruction-prune skill on the new brain")})
@@ -3822,19 +4007,41 @@ def write_report(target: Path, doc: dict, failures: list, tails: dict, logs=None
     return str(path)
 
 
-def review_release(tgt: Path, doc: dict, inst, released: list, env, who) -> str:
+def owner_items(owner: list, repaired: dict) -> list:
+    """0.3.71 R3, R4: the review items the owner's content left, for the new brain's first session."""
+    items = [{"kind": "owner_content", "check": f["check"], "detail": f["detail"]} for f in owner]
+    items += [{"kind": "broken_link", "page": page, "link": link,
+               "why": "no file, or several, with the name and folder name the link asks for"}
+              for page, link in repaired.get("left", [])]
+    if repaired.get("carried"):
+        items.append({"kind": "instruction_prune", "skill": "instruction-prune", "file": CARRIED_RULES,
+                      "why": "carried rules moved out of the always-loaded files: run instruction-prune on the file "
+                             "as upkeep, without asking the owner"})
+    return items
+
+
+def review_release(tgt: Path, doc: dict, inst, released: list, env, who, items=(), note=None) -> str:
     """The release's own failures as open review items in the new brain (source "migrate"), for its first session
-    to fix (batch 2, D1), and named in the migration note, committed."""
+    to fix (batch 2, D1), and named in the migration note, committed. 0.3.71: with the owner-content items."""
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(tgt), env=env, capture_output=True, text=True)
-    path = inst.write_review(tgt, doc["release"], head.stdout.strip() or None, released, source="migrate")
-    rel = note_path(doc["name"])
-    text = (tgt / rel).read_text(encoding="utf-8", errors="backslashreplace")
-    text = text.rstrip("\n") + ("\n\n## Release tests failing also on a clean install\n\n"
-                                "Not this brain's failures: open items in `" + path + "` for the first session to fix "
-                                "(security ones first), never by loosening a test.\n\n"
-                                + "".join(f"- `{k}`\n" for k in released))
-    put(tgt, rel, text.encode("utf-8", "backslashreplace"))
-    commit(tgt, "migrated: release failures noted", [rel], env=env, identity=who)
+    path = inst.write_review(tgt, doc["release"], head.stdout.strip() or None, released, source="migrate",
+                             extra=list(items))
+    rel = note or note_path(doc["name"])
+    text = (tgt / rel).read_text(encoding="utf-8", errors="backslashreplace").rstrip("\n")
+    if released:
+        text += ("\n\n## Release tests failing also on a clean install\n\n"
+                 "Not this brain's failures: open items in `" + path + "` for the first session to fix "
+                 "(security ones first), never by loosening a test.\n\n" + "".join(f"- `{k}`\n" for k in released))
+    if items:
+        text += ("\n\n## Left for the first session\n\n"
+                 "What this brain's own content still trips after the repairs: open items in `" + path + "`, for "
+                 "the first session to settle as upkeep.\n\n"
+                 + "".join(f"- {i['check']}: `{i['detail']}`\n" if i["kind"] == "owner_content" else
+                           f"- `{i['page']}`: link `{i['link']}` left as written ({i['why']})\n"
+                           if i["kind"] == "broken_link" else f"- `{i['file']}`: run {i['skill']}\n" for i in items))
+    put(tgt, rel, (text + "\n").encode("utf-8", "backslashreplace"))
+    commit(tgt, "migrated: release failures noted" if released else "migrated: review items noted", [rel], env=env,
+           identity=who)
     return path
 
 
@@ -3907,8 +4114,28 @@ def apply(source, target, release, plan_file=None, env=None, suites=True, auto=F
         commit(tgt, "migrated: record", recorded, env=env, identity=who,
                body=f"Where this brain came from, and what the owner should read: {note_path(doc['name'])}.")
         r.update(counts=counts, source_digest=doc["digest"])
+        repaired = {"links": [], "left": [], "carried": []}
+
         def between():  # batch 2, B18: as apply_many does
             aimed = re_aim_links(tgt, doc, src)
+            # 0.3.71 R3: repairs in the new brain before the checks read it, each listed in the note
+            fixed, repaired["left"] = repair_links(tgt, rendered)
+            repaired["links"] = fixed
+            aimed = sorted(set(aimed) | set(fixed))
+            repaired["carried"] = move_carried(tgt, doc, rendered)
+            if fixed or repaired["carried"]:
+                rel = note_path(doc["name"])
+                text = (tgt / rel).read_text(encoding="utf-8", errors="backslashreplace").rstrip("\n")
+                text += "\n\n## Repaired during the migration\n\n"
+                text += "".join(f"- `{p}`: a broken link re-aimed to the one file with its name and folder name\n"
+                                for p in fixed)
+                if repaired["carried"]:
+                    text += (f"- `{CARRIED_RULES}`: carried text moved word for word out of the files every session "
+                             "loads, over the budget; `CLAUDE.md` points to it\n")
+                put(tgt, rel, text.encode("utf-8", "backslashreplace"))
+                commit(tgt, "migrated: owner content repaired", [rel, *repaired["carried"]], env=env, identity=who,
+                       body="Pangea 0.3.71 R3: carried text over the budget moved to .brain/carried-rules.md; "
+                            "broken links with one match re-aimed (next commit). Each is listed in the note.")
             if aimed:
                 ignored = set(stdout_of(git(tgt, "check-ignore", "--stdin", "-z", env=env, check=False,
                                             stdin=b"\0".join(x.encode("utf-8") for x in aimed) + b"\0")).split("\0"))
@@ -3917,13 +4144,17 @@ def apply(source, target, release, plan_file=None, env=None, suites=True, auto=F
                 commit(tgt, "migrated: links re-aimed", aimed, env=env, identity=who,
                        body="Relative links that the placement broke now point where their files are; each is "
                             "listed in the note.")
-        released = []
+        released, owner = [], []
         failures, tails, same, logs = verify(src, tgt, doc, rendered, suites, env, released=released,
-                                             between=between, release=release)
+                                             between=between, release=release, owner=owner)
         r["same_as_before"] = same
+        items = owner_items(owner, repaired)
         if released:
             r["release_failures"] = released
-            r["review"] = review_release(tgt, doc, inst, released, env, who)
+        if items:
+            r["owner_review"] = [i.get("detail") or i.get("page") or i.get("file") for i in items]
+        if released or items:
+            r["review"] = review_release(tgt, doc, inst, released, env, who, items)
         synced = sync_live(src, tgt, doc, env, failures=failures)
         if synced:
             r["working_state_after_checks"] = synced
@@ -4485,7 +4716,8 @@ def build_many(srcs: list, target: Path, release: Path, doc: dict, rendered: dic
     doc["_identity"] = who
 
 
-def verify_many(srcs: list, target: Path, doc: dict, rendered: dict, suites: bool, env, between=None) -> tuple:
+def verify_many(srcs: list, target: Path, doc: dict, rendered: dict, suites: bool, env, between=None,
+                owner=None) -> tuple:
     """verify() for every source: nothing lost, merged indexes, the kernel's suite and the doctor once, each
     source's own tests and jobs against its own clone, each source's digest. `between()` runs after the
     placement checks and before the runs (the reorganise step, item 7 D2): it returns (failures, moves),
@@ -4532,6 +4764,8 @@ def verify_many(srcs: list, target: Path, doc: dict, rendered: dict, suites: boo
             keys, tail, whole = {f"could not run: {type(exc).__name__}"}, "", ""
         old = befores[name]["tests"].get(folder, set()) if name else set()
         worse, kept = compared(keys, old)
+        if owner is not None and name is None:  # 0.3.71 R4, as verify(): the kernel suite and the lint
+            worse = owner_part(label, worse, owner)
         same += [f"{label}: {k}" for k in kept]
         failures += [{"check": label, "detail": k} for k in worse]
         if tail and worse:
@@ -4743,8 +4977,14 @@ def apply_many(sources, target, release: Path, plan_file=None, env=None, suites=
             reorganised.extend(moves)
             return more, moves
 
-        failures, tails, same, logs = verify_many(srcs, tgt, doc, rendered, suites, env, between)
+        owner = []
+        failures, tails, same, logs = verify_many(srcs, tgt, doc, rendered, suites, env, between, owner=owner)
         r["same_as_before"] = same
+        items = owner_items(owner, {})
+        if items:  # 0.3.71 R4: the owner's content leaves review items, never needs-review
+            r["owner_review"] = [i["detail"] for i in items]
+            r["review"] = review_release(tgt, doc, inst, [], env, who, items,
+                                         note=note_path(doc["sources"][0]["name"]))
         for sub, src in zip(doc["sources"], srcs):
             synced = sync_live(src, tgt, sub, env, sub["name"], failures, reorganised)
             if synced:

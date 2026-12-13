@@ -91,10 +91,6 @@ KERNEL_LOCK = ".brain/kernel-lock.json"
 # kernel's files and seeds from these places reach the fixture: the kernel's tests must pass whatever the
 # owner keeps there (personal-brain trial on 0.3.59, 2026-11-09: its orphan wiki page and agents without a card
 # failed 26 kernel tests). The master brain has no lock: its own content is the kernel's.
-OWNER_ZONES = ("wiki/", "raw/", "journal/", "memory/", "projects/", "reports/", "audits/", "inbox/",
-               ".claude/agents/", ".claude/agent-memory/", ".brain/agents/", ".claude/skills/", ".brain/evals/")
-
-
 def kernel_paths(src: Path):
     """The files the kernel installed (lock files and seeds), or None when the brain has no kernel lock."""
     try:
@@ -122,8 +118,10 @@ def copy_brain(src: Path, dst: Path) -> None:
     """The brain as Git would hold it: tracked and new files, never ignored ones. A migrated brain carries
     ignored private state (personal-brain: 1.1 GB of runtime and environments); copied per test it ran the suite past
     an hour (trial 2026-11-08). .env never comes (migration 0012). Outside a Git repository: the whole tree.
-    In OWNER_ZONES of an installed brain, only kernel files come, and the wiki and memory indexes come empty
-    (hermetic fixtures, 0.3.60)."""
+    From an installed brain only kernel files come (lock files and seeds), wherever they are, and the wiki
+    and memory indexes come empty (hermetic fixtures, 0.3.60). Pangea 0.3.71 R2: an owner file outside the old
+    zones (an archived old kernel in .brain/backups/, a root note, an archive/ folder) made 23 kernel tests
+    fail on the owner's content (coach-brain migrate on 0.3.70); kernel tests never read the owner's content."""
     kernel = kernel_paths(src)
     skip = shutil.ignore_patterns(".git", "node_modules", "runtime.nosync", "auto", "__pycache__", "types",
                                   ".env", ".env.*")
@@ -134,7 +132,7 @@ def copy_brain(src: Path, dst: Path) -> None:
         if kernel is not None:
             for q in sorted(dst.rglob("*"), reverse=True):
                 rel = q.relative_to(dst).as_posix()
-                if (q.is_file() or q.is_symlink()) and rel.startswith(OWNER_ZONES) and rel not in kernel:
+                if (q.is_file() or q.is_symlink()) and rel not in kernel:
                     q.unlink()
             empty_indexes(dst)
         return
@@ -143,7 +141,7 @@ def copy_brain(src: Path, dst: Path) -> None:
         parts = Path(rel).parts
         if any(skip("", [part]) for part in parts):
             continue
-        if kernel is not None and rel.startswith(OWNER_ZONES) and rel not in kernel:
+        if kernel is not None and rel not in kernel:
             continue
         s, d = src / rel, dst / rel
         if not (s.is_file() or s.is_symlink()):
@@ -1017,7 +1015,7 @@ class TestFixtureCopy(unittest.TestCase):
                           ".brain/evals/hooks/test_x.py": "x"}, "seed": ["wiki/index.md", "memory/MEMORY.md"]}
         (src / KERNEL_LOCK).write_text(json.dumps(lock), encoding="utf-8")
         kept = {KERNEL_LOCK, ".claude/agents/researcher.md", "wiki/index.md", "memory/MEMORY.md", ".brain/config.md",
-                ".brain/evals/hooks/test_x.py", "notes.md"}
+                ".brain/evals/hooks/test_x.py"}  # notes.md, outside the old zones, stays behind too (0.3.71 R2)
         for git in (False, True):
             with self.subTest(git=git):
                 if git:

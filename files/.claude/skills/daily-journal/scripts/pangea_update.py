@@ -432,7 +432,37 @@ def merge_structural(rel: str, ours: bytes, base: bytes, theirs: bytes, tmp: Pat
         return None
     merged = _jmerge(vals[0], vals[1], vals[2], (), settled)
     block = _dump(merged, _indent_of(ms[2].group(1) + "\n"))
-    return text.replace(mark, block).encode("utf-8"), settled
+    return keep_language(ours, text.replace(mark, block).encode("utf-8")), settled
+
+
+LANGUAGE_KEY = "conversation_language"
+
+
+def keep_language(ours: bytes, new: bytes) -> bytes:
+    """0.3.71 R5a: an update never changes the brain's effective language. A brain whose config has no
+    `conversation_language` talks Italian (hook_text.language); the release's template may carry "en", which a
+    merge or a plain replacement would bring in (work-brain on 0.3.70: 27 Italian hook tests failed, update
+    refused). Then the new config gets the brain's effective value, "it". An explicit key the brain has is
+    left to the merge, which keeps it."""
+    try:
+        o, n = ours.decode("utf-8"), new.decode("utf-8")
+    except UnicodeDecodeError:
+        return new
+    mo, mn = CONFIG_BLOCK_RE.search(o), CONFIG_BLOCK_RE.search(n)
+    if not mn:
+        return new
+    try:
+        conf = json.loads(mn.group(1))
+        mine = json.loads(mo.group(1)) if mo else {}
+    except ValueError:
+        return new
+    if not isinstance(conf, dict) or LANGUAGE_KEY not in conf or conf[LANGUAGE_KEY] == "it":
+        return new
+    if isinstance(mine, dict) and LANGUAGE_KEY in mine:
+        return new
+    conf[LANGUAGE_KEY] = "it"
+    block = _dump(conf, _indent_of(mn.group(1) + "\n"))
+    return (n[:mn.start(1)] + block + n[mn.end(1):]).encode("utf-8")
 
 
 def code_of(rel: str, data: bytes):
@@ -885,6 +915,22 @@ def security_text(data) -> bool:
     return bool(data) and SECURITY_TEXT_RE.search(data) is not None
 
 
+# 0.3.71 R6: a test whose module, class or method name holds one of these words guards the brain; its failure is
+# never excused as the owner's content (review 2026-12-13: test_security_boundaries.GitPushTest names it only in
+# the module). Same list in kernel/migrate.py (SECURITY_TEST_WORDS).
+SECURITY_TEST_WORDS = ("guard", "secret", "sandbox", "permission", "redact", "approval", "hook", "security",
+                       "codex", "credential", "deny", "signer", "brain_push", "boundar", "gate", "invisible",
+                       "instruction_scan", "acceptance_lock")
+
+
+def security_test(key) -> bool:
+    """key: (test name, dotted id as the runner printed it, module first; a module that cannot load gives
+    `unittest.loader._FailedTest.<module>`, its name inside)."""
+    name, where = key
+    words = [name] + str(where).split(".")
+    return any(w in x.lower() for x in words for w in SECURITY_TEST_WORDS)
+
+
 def replaceable(rel: str) -> bool:
     """A kernel code file R4 may set to the release's text when the owner's version breaks the tests.
     Never the owner's rules, settings or prose, nor anything under the user's data folders, nor a
@@ -1009,6 +1055,8 @@ def _apply_render(root, klock, inst, repo, tag, tmp, env, r, old_profile, new_pr
             if rel in locked:
                 files[rel] = locked[rel]
                 held.setdefault(rel, klock["version"])
+    if changes.get(CONFIG_REL) is not None and (root / CONFIG_REL).is_file():  # every path above (0.3.71 R5a)
+        changes[CONFIG_REL] = keep_language((root / CONFIG_REL).read_bytes(), changes[CONFIG_REL])
     # A locked kernel file missing here but excluded by the brain's .gitignore was never committed
     # (an earlier update wrote it on another clone): git cannot have recorded an owner deletion, so it
     # comes back (code review round 2: a registered hook missing on a fresh clone).
@@ -1109,12 +1157,36 @@ def _apply_render(root, klock, inst, repo, tag, tmp, env, r, old_profile, new_pr
 
                     sel = list(cands)
                     fails = fails_of(sel) if sel else new_fail
-                    if not sel or bad(fails):
-                        names = ", ".join(d if n == "suite" else n for n, d in bad(new_fail)[:5])
+                    left = bad(new_fail)
+                    # R6 (0.3.71): the owner's own security code (a guard, a sandbox or redaction script) that the
+                    # update kept and that may be what breaks the tests: never excused as owner content
+                    # (settings: deny lists and hook registration, review 2026-12-13)
+                    guarded = [
+                        rel for rel in sorted(set(r["merged"]) | set(r["conflicts"]))
+                        if rel in new_files and known.get(rel) is not None and (
+                            Path(rel).name == "settings.json" or rel.startswith(NEVER_REPLACED_DIRS)
+                            or rel.endswith(REPLACE_SUFFIXES) and (
+                                any(p in Path(rel).name.lower() for p in SECURITY_NAME_PARTS)
+                                or security_text(known[rel][0]) or security_text(new_files[rel])))]
+                    if (not sel or bad(fails)) and (all_or_nothing or guarded or any(
+                            k[0] == "suite" or security_test(k) for k in left)):
+                        # R6 (0.3.71): a security test, a run with no verdict, or the owner's security code
+                        # in play is never excused: it stops the update and is named first. A profile switch
+                        # is all or nothing (its contract): R5c does not apply there either
+                        left = sorted(left, key=lambda k: not (k[0] == "suite" or security_test(k)))
+                        names = ", ".join(d if n == "suite" else n for n, d in left[:5])
+                        if guarded:
+                            names += "; security code of this brain kept as it is: " + ", ".join(guarded[:5])
                         held_back = ", ".join(r["conflicts"][:5])
                         return {"result": "failed", "reason": (f"local edits kept the old version of {held_back}; "
                                                                if held_back else "") + f"tests fail with {tag}: {names}"}
-                    if len(cands) <= REPLACE_SEARCH_MAX:  # replace only what the tests need
+                    if not sel or bad(fails):
+                        # R5c (0.3.71): what is left fails only with the brain's own content (it passes with the
+                        # release's text): the update goes on, nothing of the owner's replaced, and each test
+                        # becomes an open review item for the next session (work-brain on 0.3.70)
+                        sel, fails = [], new_fail
+                        r["owner_failures"] = sorted(f"{n} ({d})" for n, d in left)
+                    elif len(cands) <= REPLACE_SEARCH_MAX:  # replace only what the tests need
                         for rel in cands:
                             rest = [x for x in sel if x != rel]
                             if rest:
@@ -1130,8 +1202,9 @@ def _apply_render(root, klock, inst, repo, tag, tmp, env, r, old_profile, new_pr
                                 r[k].remove(rel)
                     r.setdefault("replaced", []).extend(sel)
                     # 0.3.69 R7: what the next session reviews: each owner copy, and the tests that made R4 act
-                    r["owner_copies"] = {rel: copies[rel] for rel in sel}
-                    r["replace_tests"] = sorted(f"{n} ({d})" for n, d in bad(new_fail) if n != "suite")
+                    if sel:
+                        r["owner_copies"] = {rel: copies[rel] for rel in sel}
+                        r["replace_tests"] = sorted(f"{n} ({d})" for n, d in bad(new_fail) if n != "suite")
                     snap.update((rel, known.get(rel)) for rel in changes if rel not in snap)  # replaced; new copies: None
                     final_fail = fails
                 r["release_failures"] = sorted(f"{n} ({d})" for n, d in final_fail
@@ -1471,7 +1544,8 @@ def write_review(root: Path, now: dt.datetime, r: dict) -> str | None:
     """0.3.69 R7: one review file per applied update that replaced owner code or let a release failure
     through, for the brain's next session to judge in context ({{OWNER}}, 2026-12-10: a failing test does not
     prove the code wrong). Never overwrites: -2, -3 ... Returns its path relative to the root."""
-    if r.get("result") != "updated" or not (r.get("replaced") or r.get("release_failures")):
+    if r.get("result") != "updated" or not (r.get("replaced") or r.get("release_failures")
+                                            or r.get("owner_failures")):
         return None
     copies = r.get("owner_copies") or {}
     tests = sorted(r.get("replace_tests") or [])
@@ -1479,6 +1553,9 @@ def write_review(root: Path, now: dt.datetime, r: dict) -> str | None:
               "status": "open"} for i, rel in enumerate(r.get("replaced") or [], 1)]
     items += [{"id": f"f{i}", "kind": "release_failure", "test": t, "status": "open"}
               for i, t in enumerate(sorted(r.get("release_failures") or []), 1)]
+    # 0.3.71 R5c: a release test that fails only with this brain's own content (it passes on the release's text)
+    items += [{"id": f"o{i}", "kind": "owner_content", "test": t, "status": "open"}
+              for i, t in enumerate(sorted(r.get("owner_failures") or []), 1)]
     doc = {"version": r.get("to"), "from": r.get("from"), "commit": r.get("commit"),
            "at": now.isoformat(timespec="seconds"), "status": "open", "items": items}
     folder = root / REVIEW
@@ -1555,6 +1632,8 @@ def record(root: Path, conf: dict, today: dt.date, now: dt.datetime, r: dict, la
                 f"{rel} ({copies[rel]})" if copies.get(rel) else rel for rel in r["replaced"])
         if r.get("release_failures"):
             extra += "; release tests failing also on a clean install: " + ", ".join(r["release_failures"])
+        if r.get("owner_failures"):  # 0.3.71 R5c
+            extra += "; release tests failing only on this brain's content: " + ", ".join(r["owner_failures"])
         if r.get("review"):
             extra += f"; to review: {r['review']}"
         urgent = f" (urgent fix applied: {r['urgent']})" if r.get("urgent") else ""

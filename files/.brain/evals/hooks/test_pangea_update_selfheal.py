@@ -470,6 +470,17 @@ class AcceptanceReleaseFailureTests(tpu.PangeaBase):
         self.assertEqual(self.head(), head)
         self.assertEqual(tpu.git(self.brain, "status", "--porcelain"), "")
 
+    def assert_kept_and_listed(self, r, rel, owner_text):
+        """0.3.71 R5c: a release test failing only on the owner's content no longer stops the update: the
+        owner's file stays as the owner wrote it, nothing is copied beside it, the test is an open item."""
+        self.assertEqual(r["result"], "updated", r)
+        self.assertEqual(self.text(rel), owner_text)
+        self.assertEqual(self.all_locals(), [])
+        self.assertTrue(r.get("owner_failures"), r)
+        self.assertIn("test_owner_probe", json.dumps(r["owner_failures"]))
+        self.assertEqual(self.lock()["version"], "1.0.1")
+        self.assertEqual(tpu.git(self.brain, "status", "--porcelain"), "")
+
     # R3 -----------------------------------------------------------------
     def test_a_test_the_release_itself_fails_does_not_block(self):
         self.connected(self.v1)
@@ -499,7 +510,8 @@ class AcceptanceReleaseFailureTests(tpu.PangeaBase):
         self.release("1.0.1", {**files, "doc.md": self.DOC_KERNEL, self.OWN_FAIL_REL: tpu.FAILING_TEST,
                                self.PROBE_REL: self.probe("doc.md")})
         r = self.update()
-        self.assert_stands(r, "doc.md", self.DOC_OWNER, head)
+        self.assert_kept_and_listed(r, "doc.md", self.DOC_OWNER)  # 0.3.71 R5c (was: failed)
+        self.assertNotIn("test_owner_probe", json.dumps(r.get("release_failures", [])))
 
     # R4 -----------------------------------------------------------------
     def test_merged_py_file_breaking_the_tests_gives_way_and_is_kept_beside(self):
@@ -604,15 +616,17 @@ class AcceptanceReleaseFailureTests(tpu.PangeaBase):
             self.assertNotIn(x, r.get("replaced") or [])
         self.assertEqual(self.all_locals(), [])
 
-    def test_a_markdown_rule_the_owner_edited_keeps_the_owners_words_and_the_failure_stands(self):
+    def test_a_markdown_rule_the_owner_edited_keeps_the_owners_words_and_the_failure_is_listed(self):
         files = {**self.v1, "doc.md": tpu.DOC_V1}
         self.connected(files)
         self.owner_edit("doc.md", self.DOC_OWNER)
         head = self.head()
         self.release("1.0.1", {**files, "doc.md": self.DOC_KERNEL, self.PROBE_REL: self.probe("doc.md")})
-        self.assert_stands(self.update(), "doc.md", self.DOC_OWNER, head)
+        self.assert_kept_and_listed(self.update(), "doc.md", self.DOC_OWNER)  # 0.3.71 R5c (was: failed)
 
     def test_a_settings_file_the_owner_edited_keeps_the_owners_value_and_the_failure_stands(self):
+        """0.3.71 R6 (review 2026-12-13): settings hold deny lists and hook registration; an owner-only failure
+        with the owner's settings in play still stops the update."""
         rel = ".claude/settings.json"
         mk = lambda v, pad=0: json.dumps({"a": 1, "mode": v, "pad": pad}, indent=2) + "\n"  # noqa: E731
         files = {**self.v1, rel: mk("base")}
@@ -622,7 +636,21 @@ class AcceptanceReleaseFailureTests(tpu.PangeaBase):
         self.release("1.0.1", {**files, rel: mk("kernel", 1), self.PROBE_REL: self.probe(rel)})
         self.assert_stands(self.update(), rel, mk("OWNERBAD"), head)
 
-    def test_a_failure_that_replacing_code_does_not_cure_fails_with_nothing_written(self):
+    def test_a_hooks_helper_the_owner_edited_still_stops_the_update(self):
+        """0.3.71 R6 (review round 2): a helper under .claude/hooks/ (the guards' _lib) has no security word in
+        its name or text; merged with the owner's edit and failing only with it, it still stops the update."""
+        rel = ".claude/hooks/_lib/util_a.py"
+        files = {**self.v1, rel: self.A_BASE}
+        self.connected(files)
+        self.owner_edit(rel, self.A_OWNER)
+        head = self.head()
+        self.release("1.0.1", {**files, rel: self.A_KERNEL_CLEAN, self.PROBE_REL: self.probe(rel)})
+        r = self.update()
+        self.assertEqual(r["result"], "failed", r)
+        self.assertIn(rel, r["reason"])
+        self.assertEqual(self.head(), head)
+
+    def test_a_failure_that_replacing_code_does_not_cure_replaces_nothing_and_is_listed(self):
         rel = ".claude/skills/s/scripts/a.py"
         files = {**self.v1, rel: self.A_BASE, "doc.md": tpu.DOC_V1}
         self.connected(files)
@@ -631,9 +659,9 @@ class AcceptanceReleaseFailureTests(tpu.PangeaBase):
         head = self.head()
         self.release("1.0.1", {**files, rel: self.A_KERNEL_CLEAN, "doc.md": self.DOC_KERNEL,
                                self.PROBE_REL: self.probe(rel, "doc.md")})
-        self.assert_stands(self.update(), rel, self.A_OWNER, head)
+        # 0.3.71 R5c (was: failed): merged, the owner's edit kept with the release's change beside it
+        self.assert_kept_and_listed(self.update(), rel, self.A_OWNER.replace("l10 = 10\n", "l10 = 100\n"))
         self.assertEqual(self.text("doc.md"), self.DOC_OWNER)
-        self.assertEqual(self.lock()["version"], "1.0.0")
 
     def test_release_failure_and_owner_py_break_together_apply_and_list_only_the_release_failure(self):
         rel = ".claude/skills/s/scripts/a.py"

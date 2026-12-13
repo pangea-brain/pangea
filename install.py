@@ -259,9 +259,11 @@ def security_named(test: str) -> bool:
     return any(part in test.lower() for part in SECURITY_PARTS)
 
 
-def write_review(target: Path, version_: str, commit, failures: list, source: str = "install") -> str:
+def write_review(target: Path, version_: str, commit, failures: list, source: str = "install", extra=()) -> str:
     """Release failures as open items in the updater's review format, for the brain's first session to analyse
-    and fix (batch 2, D1). Written whole, never over an existing name: -2, -3 ... Returns its relative path."""
+    and fix (batch 2, D1). `extra`: further open items as dicts with their own `kind` (Pangea 0.3.71: what the
+    owner's content left after a migrate's repairs). Written whole, never over an existing name: -2, -3 ...
+    Returns its relative path."""
     now = dt.datetime.now().astimezone()
     items = []
     for i, test in enumerate(sorted(failures, key=lambda t: not security_named(t)), 1):  # security ones first (D1)
@@ -269,6 +271,7 @@ def write_review(target: Path, version_: str, commit, failures: list, source: st
         if security_named(test):
             item.update(security=True, must_fix=True)
         items.append(item)
+    items += [{"id": f"o{i}", **x, "status": "open"} for i, x in enumerate(extra, 1)]
     doc = {"version": version_, "from": None, "source": source, "commit": commit,
            "at": now.isoformat(timespec="seconds"), "status": "open", "items": items}
     folder = target / REVIEW

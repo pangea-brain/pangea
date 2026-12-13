@@ -82,11 +82,15 @@ DOC_V1 = "".join(f"line {i}\n" for i in range(1, 11))
 PASSING_TEST = "import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n"
 FAILING_TEST = "import unittest\nclass T(unittest.TestCase):\n    def test_bad(self):\n        self.fail('x')\n"
 # Fails only with the owner's doc.md (an owner line carries "(mine)"): with the pure release texts
-# (Pangea 0.3.68 R3) it passes, so the failure is the owner's and still blocks the update.
+# (Pangea 0.3.68 R3) it passes, so the failure is the owner's. Since 0.3.71 (R5c) it no longer blocks the
+# update: it becomes a review item (test_pangea_0371_acceptance).
 OWNER_TRIPS_TEST = ("import unittest\nfrom pathlib import Path\nclass T(unittest.TestCase):\n"
                     "    def test_bad(self):\n"
                     "        doc = Path(__file__).resolve().parents[3] / 'doc.md'\n"
                     "        self.assertNotIn('(mine)', doc.read_text(encoding='utf-8'))\n")
+# The same, named as a security test (0.3.71 R6): never excused, it still blocks the update. The tests of what
+# a refused update does (nothing applied, the reason, retries) use it.
+OWNER_TRIPS_GUARD_TEST = OWNER_TRIPS_TEST.replace("def test_bad(", "def test_guard_holds(")
 
 
 def git(cwd, *args):
@@ -378,7 +382,7 @@ class UrgentReleaseTest(PangeaBase):
         page = self.journal_page()
         self.assertEqual(self.update()["result"], "up-to-date")
         self.owner_line()
-        self.urgent(files={**self.v1, **self.NEW, ".brain/evals/hooks/test_k.py": OWNER_TRIPS_TEST})
+        self.urgent(files={**self.v1, **self.NEW, ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
         r = self.update()
         self.assertEqual(r["result"], "failed", r)
         self.assertEqual(self.update()["result"], "skipped")
@@ -387,7 +391,7 @@ class UrgentReleaseTest(PangeaBase):
     def test_newer_urgent_tag_after_a_failed_one_is_tried(self):
         self.assertEqual(self.update()["result"], "up-to-date")
         self.owner_line()
-        self.urgent(files={**self.v1, **self.NEW, ".brain/evals/hooks/test_k.py": OWNER_TRIPS_TEST})
+        self.urgent(files={**self.v1, **self.NEW, ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
         self.assertEqual(self.update()["result"], "failed")
         self.urgent("1.0.2")
         r = self.update()
@@ -530,7 +534,7 @@ class PangeaUpdateTest(PangeaBase):
         (self.brain / "doc.md").write_text(DOC_V1.replace("line 5\n", "line 5 (mine)\n"), encoding="utf-8")
         self.commit_brain()
         self.release("1.0.1", {**self.v1, "doc.md": DOC_V1.replace("line 5\n", "line 5 (kernel)\n"),
-                               ".brain/evals/hooks/test_k.py": OWNER_TRIPS_TEST})
+                               ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
         r = self.update()
         self.assertEqual(r["result"], "failed", r)
         self.assertTrue(r["reason"].startswith("local edits kept the old version of doc.md; tests fail"), r)
@@ -540,7 +544,7 @@ class PangeaUpdateTest(PangeaBase):
         self.install()
         (self.brain / "doc.md").write_text(DOC_V1.replace("line 1\n", "line 1 (mine)\n"), encoding="utf-8")
         self.commit_brain()
-        self.release("1.0.1", {**self.v1, ".brain/evals/hooks/test_k.py": OWNER_TRIPS_TEST})
+        self.release("1.0.1", {**self.v1, ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
         r = self.update()
         self.assertTrue(r["reason"].startswith("tests fail with v1.0.1"), r)
 
@@ -687,7 +691,7 @@ class PangeaUpdateTest(PangeaBase):
         self.commit_brain()
         head = git(self.brain, "rev-parse", "HEAD")
         self.release("1.0.1", {**self.v1, ".claude/hooks/a.py": "x = 2\n",
-                               ".brain/evals/hooks/test_k.py": OWNER_TRIPS_TEST})
+                               ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
         r = self.update()
         self.assertEqual(r["result"], "failed", r)
         self.assertIn("tests", r["reason"])

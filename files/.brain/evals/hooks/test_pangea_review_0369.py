@@ -310,7 +310,8 @@ class AcceptanceNoReviewFileTests(tpu.PangeaBase):
     DOC_KERNEL = tpu.DOC_V1.replace("line 5\n", "line 5 (kernel)\n")
     PROBE = ("import unittest\nfrom pathlib import Path\n"
              "ROOT = Path(__file__).resolve().parents[3]\n"
-             "class OwnerProbe(unittest.TestCase):\n    def test_owner_probe(self):\n"
+             # 0.3.71 R5c: an owner-only failure no longer fails an update; a security-named test still does (R6)
+             "class OwnerProbe(unittest.TestCase):\n    def test_guard_probe(self):\n"
              "        self.assertNotIn('OWNERBAD', (ROOT / 'doc.md').read_text(encoding='utf-8'))\n")
 
     @classmethod
