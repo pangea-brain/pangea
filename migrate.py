@@ -1667,8 +1667,29 @@ def brain_entry(rel: str, source: Path, rendered: dict, folders: set, inst, kern
         return to_archive(rel, {"sha256": sha_}, name, f"cannot be placed: {why}")
     old = read_source(source, rel) if rel in rendered and not inst.is_seed(rel) else None
     e = classify(rel, old, rendered, inst, kernel_skills, names)
+    if (old is not None and e["group"] == "kernel" and old != rendered[rel]
+            and rel not in (LOCK, SETTINGS, CONFIG, GITIGNORE) and owner_only(source, rel)):
+        e = {"group": "kernel", "action": "keep", "decision": "keep", "name_clash": True,
+             "reason": "0.3.72 R8: the owner's own file (not in this brain's kernel lock) holds a release file's "
+                       "path; it stays and the release file is not installed (an open review item)"}
     e.setdefault("why", WHY.get((e["group"], e["action"]), ""))
     return {**e, "to": rel, "sha256": sha_}
+
+
+def owner_only(source: Path, rel: str) -> bool:
+    """0.3.72 R8: rel is an owner file, not the kernel's: the source brain has a kernel lock that does not list it.
+    A brain with no lock (pre-Pangea) has no owner/kernel line: its files at kernel paths are the kernel's."""
+    try:
+        rows = json.loads(read_source(source, LOCK)).get("files")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(rows, dict) and rel not in rows
+
+
+def clash_items(entries) -> list:
+    """R8: one open owner item per name clash the plan kept, for the next session to settle (R4)."""
+    return [{"kind": "name_clash", "check": "name_clash", "detail": e.get("to") or rel}
+            for rel, e in sorted(entries.items()) if e.get("name_clash")]
 
 
 def ancestors(rel: str) -> list:
@@ -2760,6 +2781,20 @@ def copy_phase(source: Path, target: Path, doc: dict, ctx) -> tuple:
     return copied, local, private
 
 
+def unlock_clashes(target: Path, docs: list) -> list:
+    """0.3.72 R8: a kept name clash is the owner's file, not the kernel's: its row leaves the new brain's lock,
+    so a later update sees the clash again and never merges into or replaces it. [LOCK] when it changed."""
+    gone = {e.get("to") or rel for d in docs for rel, e in d["entries"].items() if e.get("name_clash")}
+    if not gone:
+        return []
+    lock = json.loads((target / LOCK).read_text(encoding="utf-8"))
+    for key in ("files", "held"):
+        if isinstance(lock.get(key), dict):
+            lock[key] = {k: v for k, v in lock[key].items() if k not in gone}
+    put(target, LOCK, (json.dumps(lock, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+    return [LOCK]
+
+
 def write_excludes(target: Path, local: list, private: list) -> None:
     if local:  # never committed, not even by a later `git add -A` of a brain whose .gitignore lacks them
         exclude = target / ".git/info/exclude"
@@ -2949,6 +2984,7 @@ def build(source: Path, target: Path, release: Path, doc: dict, rendered: dict, 
     who = identity_args(target, doc["values"], env)
     commit(target, "kernel", None, env=env, body=f"Pangea {doc['release']}, written by install.py.", identity=who)
     copied, local, private = copy_phase(source, target, doc, ctx)
+    copied += unlock_clashes(target, [doc])
     write_excludes(target, local, private)
     commit(target, "migrated: copied as they were", copied, env=env, identity=who,
            body=f"From {source}, at {doc['head'] or 'no commit'}. Destinies per path in the plan; "
@@ -3884,7 +3920,9 @@ def verify(source: Path, target: Path, doc: dict, rendered: dict, suites: bool, 
     appended to `released` when given, never a failure of this brain. The owner's files are never replaced for it.
     0.3.71 R4: with `owner` given, a lint error, a kernel test failing only here (the clean install passes it) and
     the always-loaded size are the owner's content: appended to `owner` as review items, not failures. A security
-    test (R6), a check with no verdict, a secret the lint found, the own tests, the jobs and lost files still fail."""
+    test (R6), a check with no verdict, a secret the lint found, the own tests, the jobs and lost files still fail.
+    0.3.72 R5: with `owner` given, every check but lost files and the source digest is an owner item, security
+    tests included (no needs-review for a test)."""
     failures = [{"check": "nothing lost", "detail": x} for x in nothing_lost(source, target, doc, rendered, env)]
     if between:  # after the copies are checked, before the lint reads the links (B18)
         between()
@@ -3946,7 +3984,20 @@ def verify(source: Path, target: Path, doc: dict, rendered: dict, suites: bool, 
     change = source_change(source, doc["digest"], doc["entries"], env, excludes=doc.get("excludes") or ())  # last: also catches a test or a job
     if change:  # that wrote to it
         failures.append({"check": "source digest", "detail": change})
+    if owner is not None:  # 0.3.72 R5: only data lost, the source changed or a secret found stops the run
+        owner += [f for f in failures if not stops(f)]
+        failures = [f for f in failures if stops(f)]
     return failures, tails, same, logs
+
+
+DATA_CHECKS = ("nothing lost", "source digest")
+
+
+def stops(failure: dict) -> bool:
+    """0.3.72 R5: what still stops a migration: data lost, the source changed under it, or a secret the lint
+    or doctor found in the new brain (it would be committed and pushed). Every other check is an owner item."""
+    return failure["check"] in DATA_CHECKS or (failure["check"].startswith(("lint (", "doctor ("))
+                                               and "secret" in str(failure["detail"]).lower())
 
 
 ALWAYS_LOADED = ("CLAUDE.md", "AGENTS.md", "memory/MEMORY.md", "memory/working.md")
@@ -4009,7 +4060,9 @@ def write_report(target: Path, doc: dict, failures: list, tails: dict, logs=None
 
 def owner_items(owner: list, repaired: dict) -> list:
     """0.3.71 R3, R4: the review items the owner's content left, for the new brain's first session."""
-    items = [{"kind": "owner_content", "check": f["check"], "detail": f["detail"]} for f in owner]
+    items = sorted(({"kind": f.get("kind", "owner_content"), "check": f["check"], "detail": f["detail"],
+                     **({"security": True} if security_key(f["detail"]) else {})} for f in owner),
+                   key=lambda i: not i.get("security"))  # 0.3.72 R3: security first
     items += [{"kind": "broken_link", "page": page, "link": link,
                "why": "no file, or several, with the name and folder name the link asks for"}
               for page, link in repaired.get("left", [])]
@@ -4036,7 +4089,7 @@ def review_release(tgt: Path, doc: dict, inst, released: list, env, who, items=(
         text += ("\n\n## Left for the first session\n\n"
                  "What this brain's own content still trips after the repairs: open items in `" + path + "`, for "
                  "the first session to settle as upkeep.\n\n"
-                 + "".join(f"- {i['check']}: `{i['detail']}`\n" if i["kind"] == "owner_content" else
+                 + "".join(f"- {i['check']}: `{i['detail']}`\n" if "check" in i else
                            f"- `{i['page']}`: link `{i['link']}` left as written ({i['why']})\n"
                            if i["kind"] == "broken_link" else f"- `{i['file']}`: run {i['skill']}\n" for i in items))
     put(tgt, rel, (text + "\n").encode("utf-8", "backslashreplace"))
@@ -4148,6 +4201,7 @@ def apply(source, target, release, plan_file=None, env=None, suites=True, auto=F
         failures, tails, same, logs = verify(src, tgt, doc, rendered, suites, env, released=released,
                                              between=between, release=release, owner=owner)
         r["same_as_before"] = same
+        owner += clash_items(doc["entries"])  # 0.3.72 R8: each kept name clash, for the next session to settle
         items = owner_items(owner, repaired)
         if released:
             r["release_failures"] = released
@@ -4206,6 +4260,8 @@ def trial(source, target, release, plan_file=None, env=None) -> dict:
         trial_plan.write_bytes(dump_json(doc))
         got = apply(src, brain, release, trial_plan, env)
         r["same_as_before"] = got.get("same_as_before", [])
+        if got.get("owner_review"):  # 0.3.72 R5: what the real run would leave as open review items
+            r["would_review"] = got["owner_review"]
         if got["result"] in ("refused", "failed"):
             return {**r, "result": got["result"], "reason": got["reason"], "problems": got.get("problems", [])}
         kept = path.parent / (tgt.name + ".trial-log.txt")
@@ -4686,6 +4742,7 @@ def build_many(srcs: list, target: Path, release: Path, doc: dict, rendered: dic
     for sub, src in zip(subs, srcs):
         c, lo, pr = copy_phase(src, target, sub, ctxs[sub["name"]])
         copied, local, private = copied + c, local + lo, private + pr
+    copied += unlock_clashes(target, subs)
     write_excludes(target, local, private)
     commit(target, "migrated: copied as they were", copied, env=env, identity=who,
            body="From several sources; destinies per path in the plan, the history stays in each source:\n"
@@ -4764,8 +4821,9 @@ def verify_many(srcs: list, target: Path, doc: dict, rendered: dict, suites: boo
             keys, tail, whole = {f"could not run: {type(exc).__name__}"}, "", ""
         old = befores[name]["tests"].get(folder, set()) if name else set()
         worse, kept = compared(keys, old)
-        if owner is not None and name is None:  # 0.3.71 R4, as verify(): the kernel suite and the lint
-            worse = owner_part(label, worse, owner)
+        if owner is not None:  # 0.3.72 R5, as verify(): every test and lint finding but a secret is an owner item
+            owner += [{"check": label, "detail": k} for k in worse if not stops({"check": label, "detail": k})]
+            worse = [k for k in worse if stops({"check": label, "detail": k})]
         same += [f"{label}: {k}" for k in kept]
         failures += [{"check": label, "detail": k} for k in worse]
         if tail and worse:
@@ -4779,7 +4837,8 @@ def verify_many(srcs: list, target: Path, doc: dict, rendered: dict, suites: boo
         was = before["jobs"].get(job["label"], (0, ""))[0] if before["baseline"] else 0
         label = f"job {job['label']} --dry-run ({sub['name']})"
         if code != was:
-            failures.append({"check": label, "detail": f"exit {was} before, {code} after"})
+            (owner if owner is not None else failures).append(
+                {"check": label, "detail": f"exit {was} before, {code} after"})
             tails[label] = tail
         elif code != 0:
             same.append(f"{label}: exit {code}, as before")
@@ -4980,6 +5039,8 @@ def apply_many(sources, target, release: Path, plan_file=None, env=None, suites=
         owner = []
         failures, tails, same, logs = verify_many(srcs, tgt, doc, rendered, suites, env, between, owner=owner)
         r["same_as_before"] = same
+        for sub in doc["sources"]:  # 0.3.72 R8: each kept name clash, for the next session to settle
+            owner += clash_items(sub["entries"])
         items = owner_items(owner, {})
         if items:  # 0.3.71 R4: the owner's content leaves review items, never needs-review
             r["owner_review"] = [i["detail"] for i in items]

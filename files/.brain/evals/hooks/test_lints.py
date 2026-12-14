@@ -134,6 +134,7 @@ def copy_brain(src: Path, dst: Path) -> None:
                 rel = q.relative_to(dst).as_posix()
                 if (q.is_file() or q.is_symlink()) and rel not in kernel:
                     q.unlink()
+            pristine_kernel(src, dst)
             empty_indexes(dst)
         return
     dst.mkdir(parents=True, exist_ok=True)
@@ -152,7 +153,117 @@ def copy_brain(src: Path, dst: Path) -> None:
         else:
             shutil.copy2(s, d)
     if kernel is not None:  # seeds the owner filled link owner pages left behind (code review 2026-11-09 #5)
+        pristine_kernel(src, dst)
         empty_indexes(dst)
+
+
+# Pangea 0.3.72 R1 (P2): Pangea's tests test Pangea. The kernel files of the fixture carry Pangea's own text, never
+# the owner's edits: an owner brain registered its own hook in settings.json, the fixture got the settings without the
+# script, and every brain_push test failed (2026-12-14). Where the text comes from, first found: the release tree
+# an update, install or migrate names in KERNEL_TREE_ENV; the brain's file when its sha256 is the lock's; the
+# brain's Git copy under refs/pangea/base (the texts each update vouches for), then at the commit that last wrote
+# the lock; else the brain's file. Then no settings entry may name a hook script the fixture lacks.
+KERNEL_TREE_ENV = "PANGEA_KERNEL_TREE"
+BASE_REF = "refs/pangea/base"
+HOOK_SCRIPT_RE = re.compile(r"\.claude/hooks/([\w./-]+?\.(?:py|sh))\b")
+
+
+def _git_texts(src: Path, rev: str, rels: set) -> dict:
+    """{rel: bytes} of the paths among rels that `rev` holds in src's repository; {} on any failure."""
+    ls = subprocess.run(["git", "-C", str(src), "ls-tree", "-r", "-z", "--full-tree", rev], capture_output=True)
+    if ls.returncode != 0:
+        return {}
+    oids = {}
+    for row in ls.stdout.decode("utf-8", "surrogateescape").split("\0"):
+        meta, _, rel = row.partition("\t")
+        if rel in rels and meta.split(" ")[1:2] == ["blob"]:
+            oids[rel] = meta.split(" ")[2]
+    if not oids:
+        return {}
+    batch = subprocess.run(["git", "-C", str(src), "cat-file", "--batch"], capture_output=True,
+                           input="".join(f"{o}\n" for o in oids.values()).encode())
+    out, data, pos = {}, batch.stdout, 0
+    for rel, oid in oids.items():
+        head_end = data.find(b"\n", pos)
+        parts = data[pos:head_end].split()
+        if head_end < 0 or len(parts) != 3 or parts[1] != b"blob":
+            return out
+        size = int(parts[2])
+        out[rel] = data[head_end + 1:head_end + 1 + size]
+        pos = head_end + 1 + size + 1
+    return out
+
+
+def pristine_kernel(src: Path, dst: Path) -> None:
+    """Set every non-seed kernel file of the fixture dst to Pangea's own text (see KERNEL_TREE_ENV), then drop
+    settings entries whose hook script the fixture lacks."""
+    try:
+        lock = json.loads((src / KERNEL_LOCK).read_text(encoding="utf-8"))
+        files, seeds = dict(lock["files"]), set(lock.get("seed", []))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return
+    tree = os.environ.get(KERNEL_TREE_ENV)
+    tree = Path(tree) if tree and Path(tree).is_dir() else None
+    want, todo = {}, set()
+    for rel, digest in files.items():
+        if rel in seeds or rel == KERNEL_LOCK:
+            continue
+        if tree is not None and (tree / rel).is_file():
+            want[rel] = (tree / rel).read_bytes()
+            continue
+        p = src / rel
+        if p.is_file() and not p.is_symlink() and hashlib.sha256(p.read_bytes()).hexdigest() == digest:
+            continue
+        todo.add(rel)
+    if todo:
+        last = subprocess.run(["git", "-C", str(src), "log", "-1", "--format=%H", "--", KERNEL_LOCK],
+                              capture_output=True, text=True)
+        revs = [BASE_REF] + ([last.stdout.strip()] if last.returncode == 0 and last.stdout.strip() else [])
+        for rev in revs:
+            got = _git_texts(src, rev, todo)
+            if rev == BASE_REF:  # the base ref holds texts of the lock's release only when their hash matches
+                got = {r: d for r, d in got.items() if hashlib.sha256(d).hexdigest() == files[r]}
+            want.update(got)
+            todo -= set(got)
+    for rel, data in want.items():
+        d = dst / rel
+        if d.is_symlink():
+            d.unlink()
+        d.parent.mkdir(parents=True, exist_ok=True)
+        d.write_bytes(data)
+    drop_missing_hooks(dst)
+
+
+def drop_missing_hooks(root: Path) -> None:
+    """Remove from root's .claude/settings.json every hook command naming a .claude/hooks script root lacks."""
+    sp = root / ".claude/settings.json"
+    try:
+        settings = json.loads(sp.read_text(encoding="utf-8"))
+        events = settings["hooks"]
+        assert isinstance(events, dict)
+    except (OSError, ValueError, KeyError, TypeError, AssertionError):
+        return
+
+    def present(cmd) -> bool:
+        return not isinstance(cmd, str) or all((root / ".claude/hooks" / n).is_file() for n in HOOK_SCRIPT_RE.findall(cmd))
+
+    changed = False
+    for event, groups in list(events.items()):
+        if not isinstance(groups, list):
+            continue
+        kept = []
+        for g in groups:
+            if isinstance(g, dict) and isinstance(g.get("hooks"), list):
+                hooks = [h for h in g["hooks"] if not isinstance(h, dict) or present(h.get("command"))]
+                if len(hooks) != len(g["hooks"]):
+                    changed = True
+                    if not hooks:
+                        continue
+                    g = {**g, "hooks": hooks}
+            kept.append(g)
+        events[event] = kept
+    if changed:
+        sp.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def fit_context_budget(root: Path) -> None:

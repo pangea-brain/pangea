@@ -272,6 +272,7 @@ def write_review(target: Path, version_: str, commit, failures: list, source: st
             item.update(security=True, must_fix=True)
         items.append(item)
     items += [{"id": f"o{i}", **x, "status": "open"} for i, x in enumerate(extra, 1)]
+    items.sort(key=lambda i: not i.get("security"))  # 0.3.72 R3: security first across both kinds (stable)
     doc = {"version": version_, "from": None, "source": source, "commit": commit,
            "at": now.isoformat(timespec="seconds"), "status": "open", "items": items}
     folder = target / REVIEW
@@ -682,8 +683,8 @@ def main() -> int:
                              indent=1, ensure_ascii=False))
             return 1
         git = "git init (main), no commit"
-    code, cc = run(["claude", "--version"], str(target), 30)
-    cc = cc.splitlines()[0] if code == 0 and cc else "not detected"
+    # 0.3.72 R4: no script runs `claude`, not even --version; only report whether it is on PATH.
+    cc = "on PATH" if shutil.which("claude") else "not detected"
 
     # Compute budgets follow this machine (Pangea item 30): measured once now, again on a new machine.
     code, out = run([sys.executable, ".claude/skills/brain-lint/scripts/compute_profile.py", "measure"], str(target), 120)

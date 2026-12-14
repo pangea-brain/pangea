@@ -76,6 +76,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hooks" / "_lib"))
 import lock  # noqa: E402  (the brain's git lock, migration 0017)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pangea_resolve as resolve  # noqa: E402  (0.3.72 R2: the config merged by key)
 
 LOCK = ".brain/kernel-lock.json"
 SIGNERS = ".claude/skills/daily-journal/pangea-signers"  # the release keys this brain trusts (git allowed-signers)
@@ -1009,6 +1011,9 @@ def _apply_render(root, klock, inst, repo, tag, tmp, env, r, old_profile, new_pr
                 r["added"].append(rel)
             continue
         if rel in dirty:
+            if rel not in locked and p.exists() and not all_or_nothing:  # R8 also for an uncommitted owner file
+                r.setdefault("name_clash", []).append(rel)
+                continue
             r["conflicts"].append(rel)
             if rel in locked:
                 files[rel] = locked[rel]
@@ -1033,9 +1038,15 @@ def _apply_render(root, klock, inst, repo, tag, tmp, env, r, old_profile, new_pr
             held.pop(rel, None)
             r["updated"].append(rel)
             continue
+        if rel not in locked and not all_or_nothing:  # R8: an owner file holds this path; it stays, unread
+            r.setdefault("name_clash", []).append(rel)
+            continue
         base = base_text(rel)
         merged, clean = merge3(ours, base, data, tmp, env) if base is not None else (b"", False)
-        if not clean and base is not None:
+        if rel == CONFIG_REL:  # 0.3.72 R2: by key, never a conflict
+            got = resolve.merge_config(ours, base, data)
+            merged, clean = (got, True) if got is not None else (merged, clean)
+        elif not clean and base is not None:
             got = merge_structural(rel, ours, base, data, tmp, env)
             if got is not None:
                 merged, clean = got[0], True
@@ -1102,6 +1113,11 @@ def _apply_render(root, klock, inst, repo, tag, tmp, env, r, old_profile, new_pr
 
     # verify in a worktree of HEAD with the changes applied
     wt = tmp / "wt"
+    ktree = tmp / "kernel-tree"  # 0.3.72 R1: the release's own files, for the tests' clean fixtures
+    for rel, data in new_files.items():
+        if not inst.is_seed(rel):
+            write_file(ktree / rel, data)
+    tenv = {**(os.environ if env is None else env), "PANGEA_KERNEL_TREE": str(ktree)}
     git(root, "worktree", "add", "--detach", "-q", str(wt), "HEAD", env=env)
     try:
         def failing_with(chg, lb):
@@ -1109,7 +1125,7 @@ def _apply_render(root, klock, inst, repo, tag, tmp, env, r, old_profile, new_pr
             git(wt, "clean", "-fdq", env=env)
             if chg is not None:
                 write_changes(wt, chg, lb)
-            return failing_tests(wt, env) or set()
+            return failing_tests(wt, env if chg is None else tenv) or set()
 
         new_fail = failing_with(changes, lock_bytes)
         if new_fail:
@@ -1158,32 +1174,14 @@ def _apply_render(root, klock, inst, repo, tag, tmp, env, r, old_profile, new_pr
                     sel = list(cands)
                     fails = fails_of(sel) if sel else new_fail
                     left = bad(new_fail)
-                    # R6 (0.3.71): the owner's own security code (a guard, a sandbox or redaction script) that the
-                    # update kept and that may be what breaks the tests: never excused as owner content
-                    # (settings: deny lists and hook registration, review 2026-12-13)
-                    guarded = [
-                        rel for rel in sorted(set(r["merged"]) | set(r["conflicts"]))
-                        if rel in new_files and known.get(rel) is not None and (
-                            Path(rel).name == "settings.json" or rel.startswith(NEVER_REPLACED_DIRS)
-                            or rel.endswith(REPLACE_SUFFIXES) and (
-                                any(p in Path(rel).name.lower() for p in SECURITY_NAME_PARTS)
-                                or security_text(known[rel][0]) or security_text(new_files[rel])))]
-                    if (not sel or bad(fails)) and (all_or_nothing or guarded or any(
-                            k[0] == "suite" or security_test(k) for k in left)):
-                        # R6 (0.3.71): a security test, a run with no verdict, or the owner's security code
-                        # in play is never excused: it stops the update and is named first. A profile switch
-                        # is all or nothing (its contract): R5c does not apply there either
-                        left = sorted(left, key=lambda k: not (k[0] == "suite" or security_test(k)))
+                    if (not sel or bad(fails)) and all_or_nothing:
+                        # a profile switch is all or nothing (its contract): failing tests stop it
                         names = ", ".join(d if n == "suite" else n for n, d in left[:5])
-                        if guarded:
-                            names += "; security code of this brain kept as it is: " + ", ".join(guarded[:5])
-                        held_back = ", ".join(r["conflicts"][:5])
-                        return {"result": "failed", "reason": (f"local edits kept the old version of {held_back}; "
-                                                               if held_back else "") + f"tests fail with {tag}: {names}"}
+                        return {"result": "failed", "reason": f"tests fail with {tag}: {names}"}
                     if not sel or bad(fails):
-                        # R5c (0.3.71): what is left fails only with the brain's own content (it passes with the
-                        # release's text): the update goes on, nothing of the owner's replaced, and each test
-                        # becomes an open review item for the next session (work-brain on 0.3.70)
+                        # R5c (0.3.71), R3 (0.3.72, security tests and runs with no verdict included): the update
+                        # goes on, nothing of the owner's replaced, and each test becomes an open review item
+                        # for the next session to settle (security first, R4)
                         sel, fails = [], new_fail
                         r["owner_failures"] = sorted(f"{n} ({d})" for n, d in left)
                     elif len(cands) <= REPLACE_SEARCH_MAX:  # replace only what the tests need
@@ -1216,7 +1214,8 @@ def _apply_render(root, klock, inst, repo, tag, tmp, env, r, old_profile, new_pr
     # apply, one git writer at a time (brain_push holds the same lock)
     paths = sorted(changes) + [LOCK]
     body = "; ".join(f"{k}: {', '.join(r[k])}" for k in
-                     ("added", "merged", "replaced", "removed", "kept", "conflicts", "release_failures") if r.get(k))
+                     ("added", "merged", "replaced", "removed", "kept", "conflicts", "release_failures",
+                      "owner_failures", "name_clash") if r.get(k))
     try:
         info = lock.acquire(lock.locks_dir(root), "git", owner=f"pangea-update-{os.getpid()}", pid_bound=True)
     except lock.LockHeld as exc:
@@ -1545,7 +1544,8 @@ def write_review(root: Path, now: dt.datetime, r: dict) -> str | None:
     through, for the brain's next session to judge in context ({{OWNER}}, 2026-12-10: a failing test does not
     prove the code wrong). Never overwrites: -2, -3 ... Returns its path relative to the root."""
     if r.get("result") != "updated" or not (r.get("replaced") or r.get("release_failures")
-                                            or r.get("owner_failures")):
+                                            or r.get("owner_failures") or r.get("conflicts")
+                                            or r.get("name_clash")):
         return None
     copies = r.get("owner_copies") or {}
     tests = sorted(r.get("replace_tests") or [])
@@ -1556,6 +1556,22 @@ def write_review(root: Path, now: dt.datetime, r: dict) -> str | None:
     # 0.3.71 R5c: a release test that fails only with this brain's own content (it passes on the release's text)
     items += [{"id": f"o{i}", "kind": "owner_content", "test": t, "status": "open"}
               for i, t in enumerate(sorted(r.get("owner_failures") or []), 1)]
+    # 0.3.72 R4: a kernel file the owner edited, held at its old text (no clean merge): merged by hand next session
+    items += [{"id": f"c{i}", "kind": "conflict", "file": f, "status": "open",
+               "note": "the owner's edit kept, the release's change not merged: merge both by hand"}
+              for i, f in enumerate(sorted(r.get("conflicts") or []), 1)]
+    # R8: an owner file at a release path stays (the release file is not installed), settled next session
+    items += [{"id": f"n{i}", "kind": "name_clash", "file": f, "status": "open",
+               "note": "an owner file holds this release file's path: the owner's file stays, the release file "
+                       "is not installed; the master renames the kernel file in a later release"}
+              for i, f in enumerate(sorted(r.get("name_clash") or []), 1)]
+    for it in items:  # 0.3.72 R3: security tests first
+        m = re.match(r"(\S+) \((.*)\)$", it.get("test") or "")
+        f = it.get("file") or ""  # round-4 review: a clash or conflict on a hook or guard file counts too
+        if (m and security_test(m.groups())) or (f and (f.startswith(NEVER_REPLACED_DIRS) or any(
+                w in Path(f).name.lower() for w in SECURITY_TEST_WORDS))):
+            it["security"] = True
+    items.sort(key=lambda it: not it.get("security"))
     doc = {"version": r.get("to"), "from": r.get("from"), "commit": r.get("commit"),
            "at": now.isoformat(timespec="seconds"), "status": "open", "items": items}
     folder = root / REVIEW
@@ -1634,6 +1650,8 @@ def record(root: Path, conf: dict, today: dt.date, now: dt.datetime, r: dict, la
             extra += "; release tests failing also on a clean install: " + ", ".join(r["release_failures"])
         if r.get("owner_failures"):  # 0.3.71 R5c
             extra += "; release tests failing only on this brain's content: " + ", ".join(r["owner_failures"])
+        if r.get("name_clash"):  # 0.3.72 R8
+            extra += "; owner files kept at a release path (release file not installed): " + ", ".join(r["name_clash"])
         if r.get("review"):
             extra += f"; to review: {r['review']}"
         urgent = f" (urgent fix applied: {r['urgent']})" if r.get("urgent") else ""

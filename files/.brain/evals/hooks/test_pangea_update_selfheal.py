@@ -385,7 +385,9 @@ class AcceptanceConfigMergeTests(tpu.PangeaBase):
         self.assertNotIn("Prose v1.", self.text(self.REL))
         self.assertEqual(self.lock()["files"][self.REL], tpu.sha(kernel_text.encode()))
 
-    def test_prose_edited_on_both_sides_is_a_conflict_as_today(self):
+    def test_prose_edited_on_both_sides_keeps_the_owners_prose_and_merges_the_block(self):
+        """0.3.72 R2: config.md is never a conflict; prose edited on both sides keeps the owner's prose, the
+        JSON block merges by key."""
         self.setup_brain()
         own = self.conf()
         own["zz_owner"] = 1
@@ -396,9 +398,13 @@ class AcceptanceConfigMergeTests(tpu.PangeaBase):
         ker["zz_kernel"] = 1
         self.release("1.0.1", {**self.v1, self.REL: self.doc(ker, prose="Prose v2.")})
         r = self.update()
-        self.assertIn(self.REL, r["conflicts"], r)
-        self.assertNotIn(self.REL, r["merged"], r)
-        self.assertEqual(self.text(self.REL), mine)
+        self.assertNotIn(self.REL, r["conflicts"], r)
+        self.assertIn(self.REL, r["merged"], r)
+        now = self.text(self.REL)
+        self.assertIn("Prose mine.", now)
+        self.assertNotIn("Prose v2.", now)
+        self.assertIn('"zz_owner"', now)
+        self.assertIn('"zz_kernel"', now)
 
 
 class AcceptanceReleaseFailureTests(tpu.PangeaBase):
@@ -464,10 +470,14 @@ class AcceptanceReleaseFailureTests(tpu.PangeaBase):
         self.assertEqual(tpu.git(self.brain, "status", "--porcelain"), "")
 
     def assert_stands(self, r, rel, owner_text, head):
-        self.assertEqual(r["result"], "failed", r)
-        self.assertEqual(self.text(rel), owner_text)
+        """The owner's security code is never replaced. 0.3.72 R3: the update applies all the same and the test
+        it fails is an open item (it used to stop the update)."""
+        self.assertEqual(r["result"], "updated", r)
+        self.assertIn("OWNERBAD", self.text(rel))  # the owner's edit, merged with the release's other lines
         self.assertEqual(self.all_locals(), [])
-        self.assertEqual(self.head(), head)
+        self.assertNotIn(rel, r.get("replaced") or [], r)
+        self.assertIn("test_owner_probe", json.dumps(r.get("owner_failures")), r)
+        self.assertNotEqual(self.head(), head)
         self.assertEqual(tpu.git(self.brain, "status", "--porcelain"), "")
 
     def assert_kept_and_listed(self, r, rel, owner_text):
@@ -626,7 +636,8 @@ class AcceptanceReleaseFailureTests(tpu.PangeaBase):
 
     def test_a_settings_file_the_owner_edited_keeps_the_owners_value_and_the_failure_stands(self):
         """0.3.71 R6 (review 2026-12-13): settings hold deny lists and hook registration; an owner-only failure
-        with the owner's settings in play still stops the update."""
+        with the owner's settings in play keeps the owner's value. 0.3.72 R3: the update applies, the test is
+        an open item."""
         rel = ".claude/settings.json"
         mk = lambda v, pad=0: json.dumps({"a": 1, "mode": v, "pad": pad}, indent=2) + "\n"  # noqa: E731
         files = {**self.v1, rel: mk("base")}
@@ -636,9 +647,10 @@ class AcceptanceReleaseFailureTests(tpu.PangeaBase):
         self.release("1.0.1", {**files, rel: mk("kernel", 1), self.PROBE_REL: self.probe(rel)})
         self.assert_stands(self.update(), rel, mk("OWNERBAD"), head)
 
-    def test_a_hooks_helper_the_owner_edited_still_stops_the_update(self):
+    def test_a_hooks_helper_the_owner_edited_is_never_replaced(self):
         """0.3.71 R6 (review round 2): a helper under .claude/hooks/ (the guards' _lib) has no security word in
-        its name or text; merged with the owner's edit and failing only with it, it still stops the update."""
+        its name or text; merged with the owner's edit and failing only with it, it is never replaced.
+        0.3.72 R3: the update applies; the failing test is an open item."""
         rel = ".claude/hooks/_lib/util_a.py"
         files = {**self.v1, rel: self.A_BASE}
         self.connected(files)
@@ -646,9 +658,10 @@ class AcceptanceReleaseFailureTests(tpu.PangeaBase):
         head = self.head()
         self.release("1.0.1", {**files, rel: self.A_KERNEL_CLEAN, self.PROBE_REL: self.probe(rel)})
         r = self.update()
-        self.assertEqual(r["result"], "failed", r)
-        self.assertIn(rel, r["reason"])
-        self.assertEqual(self.head(), head)
+        self.assertEqual(r["result"], "updated", r)
+        self.assertNotIn(rel, r["replaced"], r)
+        self.assertIn("OWNERBAD", self.text(rel))
+        self.assertIn("test_owner_probe", json.dumps(r["owner_failures"]))
 
     def test_a_failure_that_replacing_code_does_not_cure_replaces_nothing_and_is_listed(self):
         rel = ".claude/skills/s/scripts/a.py"

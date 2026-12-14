@@ -88,8 +88,8 @@ OWNER_TRIPS_TEST = ("import unittest\nfrom pathlib import Path\nclass T(unittest
                     "    def test_bad(self):\n"
                     "        doc = Path(__file__).resolve().parents[3] / 'doc.md'\n"
                     "        self.assertNotIn('(mine)', doc.read_text(encoding='utf-8'))\n")
-# The same, named as a security test (0.3.71 R6): never excused, it still blocks the update. The tests of what
-# a refused update does (nothing applied, the reason, retries) use it.
+# The same, named as a security test (0.3.71 R6). Since 0.3.72 R3 it no longer blocks the update: it becomes an
+# open review item marked security, listed first. Tests of a refused update use a broken manifest instead.
 OWNER_TRIPS_GUARD_TEST = OWNER_TRIPS_TEST.replace("def test_bad(", "def test_guard_holds(")
 
 
@@ -382,7 +382,7 @@ class UrgentReleaseTest(PangeaBase):
         page = self.journal_page()
         self.assertEqual(self.update()["result"], "up-to-date")
         self.owner_line()
-        self.urgent(files={**self.v1, **self.NEW, ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
+        self.urgent(broken=True)  # 0.3.72 R3: failing tests no longer refuse; a broken manifest still does
         r = self.update()
         self.assertEqual(r["result"], "failed", r)
         self.assertEqual(self.update()["result"], "skipped")
@@ -391,7 +391,7 @@ class UrgentReleaseTest(PangeaBase):
     def test_newer_urgent_tag_after_a_failed_one_is_tried(self):
         self.assertEqual(self.update()["result"], "up-to-date")
         self.owner_line()
-        self.urgent(files={**self.v1, **self.NEW, ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
+        self.urgent(broken=True)
         self.assertEqual(self.update()["result"], "failed")
         self.urgent("1.0.2")
         r = self.update()
@@ -528,7 +528,8 @@ class PangeaUpdateTest(PangeaBase):
         self.assertEqual(r["conflicts"], [], r)
         self.assertEqual(self.text("doc.md"), theirs)
 
-    def test_failing_tests_after_a_conflict_name_the_conflict_first(self):
+    def test_failing_tests_after_a_conflict_apply_with_the_conflict_held(self):
+        """0.3.72 R3: a held conflict and a failing security test no longer refuse the update."""
         self.release("1.0.0", self.v1)
         self.install()
         (self.brain / "doc.md").write_text(DOC_V1.replace("line 5\n", "line 5 (mine)\n"), encoding="utf-8")
@@ -536,17 +537,21 @@ class PangeaUpdateTest(PangeaBase):
         self.release("1.0.1", {**self.v1, "doc.md": DOC_V1.replace("line 5\n", "line 5 (kernel)\n"),
                                ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
         r = self.update()
-        self.assertEqual(r["result"], "failed", r)
-        self.assertTrue(r["reason"].startswith("local edits kept the old version of doc.md; tests fail"), r)
+        self.assertEqual(r["result"], "updated", r)
+        self.assertIn("doc.md", r["conflicts"])
+        self.assertEqual(self.lock()["version"], "1.0.1")
 
-    def test_failing_tests_without_conflicts_keep_the_plain_reason(self):
+    def test_a_failing_security_test_without_conflicts_is_the_first_open_item(self):
         self.release("1.0.0", self.v1)
         self.install()
         (self.brain / "doc.md").write_text(DOC_V1.replace("line 1\n", "line 1 (mine)\n"), encoding="utf-8")
         self.commit_brain()
         self.release("1.0.1", {**self.v1, ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
         r = self.update()
-        self.assertTrue(r["reason"].startswith("tests fail with v1.0.1"), r)
+        self.assertEqual(r["result"], "updated", r)
+        first = json.loads(self.text(r["review"]))["items"][0]
+        self.assertIn("test_guard_holds", first["test"])
+        self.assertTrue(first.get("security"), first)
 
     def test_unwritable_kernel_file_defers_and_applies_nothing(self):
         # work-brain 2026-11-17: from a Linux Bash session the sandbox mounts .claude/ read-only.
@@ -684,7 +689,7 @@ class PangeaUpdateTest(PangeaBase):
         self.update()
         self.assertEqual(self.text("owner.md"), "owner: Tester\nversion: 1.0.1\n")
 
-    def test_failing_tests_apply_nothing(self):
+    def test_failing_tests_apply_and_leave_open_items(self):
         self.release("1.0.0", self.v1)
         self.install()
         (self.brain / "doc.md").write_text(DOC_V1.replace("line 1\n", "line 1 (mine)\n"), encoding="utf-8")
@@ -692,11 +697,12 @@ class PangeaUpdateTest(PangeaBase):
         head = git(self.brain, "rev-parse", "HEAD")
         self.release("1.0.1", {**self.v1, ".claude/hooks/a.py": "x = 2\n",
                                ".brain/evals/hooks/test_k.py": OWNER_TRIPS_GUARD_TEST})
-        r = self.update()
-        self.assertEqual(r["result"], "failed", r)
-        self.assertIn("tests", r["reason"])
-        self.assertEqual(self.text(".claude/hooks/a.py"), "x = 1\n")
-        self.assertEqual(git(self.brain, "rev-parse", "HEAD"), head)
+        r = self.update()  # 0.3.72 R3: the release applies; the owner's file and the failing test stay as items
+        self.assertEqual(r["result"], "updated", r)
+        self.assertEqual(self.text(".claude/hooks/a.py"), "x = 2\n")
+        self.assertIn("(mine)", self.text("doc.md"))
+        self.assertIn("test_guard_holds", " ".join(r["owner_failures"]))
+        self.assertNotEqual(git(self.brain, "rev-parse", "HEAD"), head)
         self.assertEqual(git(self.brain, "status", "--porcelain"), "")
 
     def test_failures_already_present_do_not_block(self):

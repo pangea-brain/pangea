@@ -102,19 +102,28 @@ def excluded_python(root) -> dict:
     return out
 
 
-def own_script(word, excluded, root, cwd) -> bool:
+def own_script(word, excluded, root, cwd, skills=False) -> bool:
     """True when `word` is the brain's own script that only shares its file name with an excluded one
     (Pangea 0.3.70): an existing file inside the brain, outside `.claude/`, whose path does not end like
     an excluded path (from another folder the bare form would run it) and whose bytes are not those of an
-    excluded script. Anything that cannot be told apart is not."""
+    excluded script. Anything that cannot be told apart is not.
+    With `skills` (Pangea 0.3.72 R7): instead another skill's script of the same name, written as a
+    relative path to an existing file under `.claude/skills/`; no excluded entry matches it, so it runs
+    inside the sandbox. An excluded entry with a glob in its path may match any such file: fail closed."""
     try:
         p = os.path.expanduser(word)
         if not os.path.isabs(p):
             if cwd is None:
                 return False
             p = os.path.join(str(cwd), p)
+        elif skills:
+            return False
         real, brain = os.path.realpath(p), os.path.realpath(str(root))
-        if not os.path.isfile(real) or not shell_guard._under(real, brain) \
+        if skills:
+            if any(re.search(r"[*?\[]", rel) for rel in excluded) or not os.path.isfile(real) \
+                    or not shell_guard._under(real, os.path.realpath(os.path.join(brain, ".claude", "skills"))):
+                return False
+        elif not os.path.isfile(real) or not shell_guard._under(real, brain) \
                 or shell_guard._under(real, os.path.join(brain, ".claude")):
             return False
         spellings = [shell_guard.path_key(x) for x in (real, os.path.normpath(p))]
@@ -168,6 +177,14 @@ def excluded_not_bare(cmd, scripts=None, root=None, cwd=None):
         known = rel or [str(p.relative_to(root_s)) for p in
                         sorted(Path(root_s).glob(f".claude/skills/*/scripts/{name}.py"))]
         if not (moves and not os.path.isabs(os.path.expanduser(seg[j]))) and own_script(seg[j], known, root_s, cwd):
+            continue
+        # Pangea 0.3.72 R7: another skill's same-named script, alone on a plain line, runs inside the
+        # sandbox. Only with a settings entry for the name: the legacy rule matches every skill's copy.
+        # An entry with a glob in its file name is filed under no script name but may match this one:
+        # it joins the list, so own_script fails closed on it (0.3.72 round-4 review finding 5).
+        globbed = [x for k, v in scripts.items() if re.search(r"[*?\[]", k) for x in v]
+        if (rel and not moves and len(segments) == 1 and shell_guard.plain_line(cmd)
+                and own_script(seg[j], list(rel) + globbed, root_s, cwd, skills=True)):
             continue
         if len(segments) > 1 or not shell_guard.plain_line(cmd):  # round-8 U1: plain bytes, one command
             return name, "plain"

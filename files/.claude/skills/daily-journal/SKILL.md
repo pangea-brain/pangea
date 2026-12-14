@@ -235,11 +235,20 @@ grading).
     `.brain/evals/README.md` § Model moves → `trust` or `stage … held`.
     `model-held`: nothing to run; the briefing names the held family once
     a week. One Log line per decision.
-  - `pangea-review`: a Pangea update finished by replacing owner code
-    with the release text, or let through a test the release itself
-    fails. A failing test does not prove the code wrong, so judge each
-    open item (`python3 .claude/skills/daily-journal/scripts/pangea_update.py review`)
-    in context before acting: read the `owner_copy`, the release text
+  - `pangea-review`: an update, install or migrate left open items; no
+    script runs an agent, this session settles them. Settle security
+    items first. List them
+    (`python3 .claude/skills/daily-journal/scripts/pangea_update.py review`);
+    by `kind`: `replaced`, `release_failure`, `owner_content` (a failing
+    test, below); `conflict` (a held kernel file: merge the owner's edit
+    and the release change by hand); `broken_link` (re-aim it);
+    `name_clash` (an owner file at a release path: compare purpose and
+    users; different purpose: keep the owner's, leave it open; same
+    concept the release covers: save a `.local-YYYYMMDD` copy, note why,
+    replace; in doubt keep the owner's; never delete it). Never edit
+    hooks, settings, `excludedCommands` scripts, instructions or user
+    data to pass a test. A failing test does not prove the code wrong:
+    read the `owner_copy`, the release text
     (`git show <commit>`), the failing tests and what they assert, then:
     the test was too specific or wrong: put the owner's version back from
     `owner_copy`, fix the test locally, run it, outcome `restore-owner`;

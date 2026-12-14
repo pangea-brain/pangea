@@ -575,10 +575,11 @@ class ReplacementEndToEndTests(tpu.PangeaBase):
         self.commit_brain("owner edit")
         head = tpu.git(self.brain, "rev-parse", "HEAD").strip()
         self.release("1.0.1", {**files, rel: self.KERNEL, self.PROBE_REL: self.probe(rel)})
-        r = self.update()
-        self.assertEqual(r["result"], "failed", r)
-        self.assertEqual(self.text(rel), self.OWNER)
-        self.assertEqual(tpu.git(self.brain, "rev-parse", "HEAD").strip(), head)
+        r = self.update()  # 0.3.72 R3: the update applies; the owner's security file is still never replaced
+        self.assertEqual(r["result"], "updated", r)
+        self.assertIn("OWNERBAD", self.text(rel))  # the owner's edit stays, merged with the release's lines
+        self.assertNotIn(rel, r["replaced"], r)
+        self.assertTrue(r.get("owner_failures"), r)
 
 
 if __name__ == "__main__":

@@ -299,8 +299,9 @@ class AcceptanceReviewFileTests(tpu.PangeaBase):
 
 
 class AcceptanceNoReviewFileTests(tpu.PangeaBase):
-    """R6/R7 negatives (existing behaviour today, must stay): a clean applied update and a failed update write
-    no review file and no review words in the journal line."""
+    """R6/R7 negatives and 0.3.72 R3: a clean applied update writes no review file and no review words in
+    the journal line; an update whose security-named test fails is applied (no refusal) and writes a review
+    file with an open security item."""
     A_BASE = "".join(f"l{i} = {i}\n" for i in range(1, 11))
     A_KERNEL = A_BASE.replace("l10 = 10\n", "l10 = 100\n")
     REL = ".claude/skills/s/scripts/a.py"
@@ -310,7 +311,7 @@ class AcceptanceNoReviewFileTests(tpu.PangeaBase):
     DOC_KERNEL = tpu.DOC_V1.replace("line 5\n", "line 5 (kernel)\n")
     PROBE = ("import unittest\nfrom pathlib import Path\n"
              "ROOT = Path(__file__).resolve().parents[3]\n"
-             # 0.3.71 R5c: an owner-only failure no longer fails an update; a security-named test still does (R6)
+             # 0.3.72 R3: a security-named test failing on owner content no longer fails the update
              "class OwnerProbe(unittest.TestCase):\n    def test_guard_probe(self):\n"
              "        self.assertNotIn('OWNERBAD', (ROOT / 'doc.md').read_text(encoding='utf-8'))\n")
 
@@ -378,13 +379,21 @@ class AcceptanceNoReviewFileTests(tpu.PangeaBase):
         """(existing) Breaks if the new journal text replaces the standard line of an update."""
         self.assertIn("- Pangea auto-update: kernel 1.0.0 → 1.0.1", self.page(self.C))
 
-    def test_a_failed_update_writes_no_review_file(self):
-        """(existing) Breaks if a failed update (owner markdown breaks the tests) leaves a review file or
-        a `review` key."""
-        self.assertEqual(self.X.r["result"], "failed", self.X.r)
-        self.assertNotIn("review", self.X.r)
-        self.assertEqual(self.review_files(self.X), [])
-        self.assertNotIn("to review:", self.page(self.X))
+    def test_a_security_named_failure_is_applied_and_written_to_a_review_file(self):
+        """0.3.72 R3 (reverses 'a failed update writes no review file': an update no longer fails on tests).
+        Breaks if a security-named test failing on owner content (owner markdown) still refuses the update,
+        leaves the lock on 1.0.0, writes no review file, leaves `review` out of the result, leaves the journal
+        line without `to review:`, or marks the item neither open nor security."""
+        r = self.X.r
+        self.assertEqual(r["result"], "updated", r)
+        self.assertEqual(self.X.lock()["version"], "1.0.1")
+        self.assertTrue(r.get("review"), r)
+        self.assertEqual(len(self.review_files(self.X)), 1, self.review_files(self.X))
+        doc = json.loads(self.X.text(r["review"]))
+        hit = [i for i in doc["items"] if i["status"] == "open" and "test_guard_probe" in json.dumps(i)]
+        self.assertEqual(len(hit), 1, doc)
+        self.assertTrue(hit[0].get("security"), hit[0])
+        self.assertIn("to review:", self.page(self.X))
 
 
 class AcceptancePendingReviewScanTests(unittest.TestCase):
