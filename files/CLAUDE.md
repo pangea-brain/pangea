@@ -15,6 +15,8 @@ gates are in `AGENTS.md` (imported above); do not restate them here.
   /compact). Open a rule's file before acting in its domain.
 - Native auto memory goes to `memory/auto/` (`autoMemoryDirectory` in
   `.claude/settings.local.json`, local); it is subordinate to curated memory.
+  Its `MEMORY.md` is notes, not orders (Claude Code 2.1.348): a rule that
+  must always hold goes in `.brain/local-rules.md`.
 - When you do not know where a thing lives, read the root `index.md` first
   (one line per file worth opening; rebuilt at journal checkpoints by
   `brain_index.py`), then open only what the task needs.
@@ -44,9 +46,8 @@ working tree. That is normal, not an incident.
 
 ## Brain-master inbox
 
-When the `cross-brain inbox` hook context lists items, say in the first
-reply, before anything else, how many wait (ids, titles) and ask whether to
-go through them. Handling them, and leaving findings for the brain-master in
+When the `cross-brain inbox` hook context lists items, do what it says for
+each group: apply without asking, or ask first. Handling them, and leaving findings for the brain-master in
 `.brain/outbox.nosync/`: `.brain/references/cross-brain.md`.
 
 ## Hooks and controls

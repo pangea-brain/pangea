@@ -373,6 +373,38 @@ class UrgentReleaseTest(PangeaBase):
         shutil.move(str(self.repo), str(self.tmp / "gone"))
         self.assertEqual(self.update()["result"], "skipped")
 
+    def offline(self, text):
+        """The next fetch fails the way git does when `text` is its error; returns the undo."""
+        orig = pu.git
+
+        def failing(cwd, *args, **kw):
+            if args[0] in ("fetch", "clone"):
+                raise RuntimeError(f"git {args[0]} --quiet: fatal: unable to access 'https://x/': {text}")
+            return orig(cwd, *args, **kw)
+        pu.git = failing
+        self.addCleanup(setattr, pu, "git", orig)
+        return lambda: setattr(pu, "git", orig)
+
+    def test_a_check_made_offline_is_retried_the_same_day(self):
+        """personal-brain, 2026-12-15: a Mac that wakes without network spent the day's only check on a DNS error,
+        which brain-sync then reported as a failure every hour."""
+        for text in ("Could not resolve host: github.com", "Failed to connect to github.com port 443",
+                     "Connection timed out", "Network is unreachable"):
+            with self.subTest(text):
+                back = self.offline(text)
+                r = self.update()
+                self.assertEqual(r["result"], "deferred", r)
+                self.assertIn(text, r["reason"])
+                back()
+        self.assertEqual(self.update()["result"], "up-to-date")
+        self.assertEqual(self.update()["result"], "skipped")
+
+    def test_a_repository_that_refuses_is_still_a_failure_of_the_day(self):
+        back = self.offline("The requested URL returned error: 404")
+        self.assertEqual(self.update()["result"], "failed")
+        back()
+        self.assertEqual(self.update()["result"], "skipped")
+
     def owner_line(self):
         """An owner edit that OWNER_TRIPS_TEST rejects: the failure is the owner's, not the release's."""
         (self.brain / "doc.md").write_text(DOC_V1.replace("line 1\n", "line 1 (mine)\n"), encoding="utf-8")

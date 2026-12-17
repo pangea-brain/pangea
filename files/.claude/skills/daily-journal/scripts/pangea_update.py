@@ -824,16 +824,44 @@ def _keep_tags(repo: Path, env=None) -> None:
                        input=cmds.encode("utf-8"), timeout=60)
 
 
+# No network (a computer that just woke), not a repository that refuses: the check did not happen.
+OFFLINE_RE = re.compile(r"could not resolve host|failed to connect|couldn't connect|no route to host|"
+                        r"(connection|operation|resolving) timed out|network is (unreachable|down)", re.I)
+
+
+def _release_cache(root: Path, repo: Path, url: str, env=None) -> None:
+    """Make sure repo is a bare repository of its own. In a folder that is not one (a clone killed
+    halfway) git would walk up to the brain's repository, and the pruning fetch would delete its tags,
+    restore points included: such a folder is rebuilt. The clone gets its final name only when whole."""
+    if repo.is_dir():
+        if git(repo, "rev-parse", "--git-dir", env=env, check=False).stdout.strip() == b".":
+            return
+        shutil.rmtree(repo)
+    tmp = Path(tempfile.mkdtemp(prefix="repo.git.new-", dir=str(repo.parent)))
+    try:
+        git(root, "clone", "--bare", "--quiet", url, str(tmp / "r"), env=env, timeout=600)
+        os.rename(tmp / "r", repo)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def fetch_releases(root: Path, url: str, env=None) -> Path:
     """The brain's bare copy of the Pangea repository. refs/tags mirrors the remote (a deleted tag
     goes, a moved one is fetched again; trust is decided by tag_trusted); every release tag ever
-    seen is also kept under KEPT_REFS, read only as a merge base (0.3.68 R1, code review round 2)."""
+    seen is also kept under KEPT_REFS, read only as a merge base (0.3.68 R1, code review round 2).
+    Offline, the run is deferred: the next one the same day checks again."""
     repo = root / RUNTIME / "repo.git"
     repo.parent.mkdir(parents=True, exist_ok=True)
-    if not repo.is_dir():
-        git(root, "clone", "--bare", "--quiet", url, str(repo), env=env, timeout=600)
-    _keep_tags(repo, env)  # before the prune: tags this cache had that the remote may have deleted
-    git(repo, "fetch", "--quiet", "--force", "--prune", url, "+refs/tags/*:refs/tags/*", env=env, timeout=600)
+    try:
+        _release_cache(root, repo, url, env)
+        _keep_tags(repo, env)  # before the prune: tags this cache had that the remote may have deleted
+        git(repo, "fetch", "--quiet", "--force", "--prune", url, "+refs/tags/*:refs/tags/*", env=env, timeout=600)
+    except RuntimeError as exc:
+        if OFFLINE_RE.search(str(exc)):
+            raise Deferred(f"offline: {exc}") from None
+        raise
+    except subprocess.TimeoutExpired as exc:
+        raise Deferred(f"offline: no answer in {exc.timeout:.0f} s") from None
     _keep_tags(repo, env)
     return repo
 

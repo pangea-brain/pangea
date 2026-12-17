@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -312,6 +313,17 @@ def _entries(folder, *names):
     return found
 
 
+def _absent_or_empty(path) -> bool:
+    """True when path is missing or an empty regular file (not a link); unreadable counts as present."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and st.st_size == 0
+
+
 def repo_runs_programs(root, folder):
     """A repository can carry config, hooks, legacy remote files or submodules that make an unsandboxed git
     run a program or reach a local repository (a clone the session made in temp, for example). Round 12:
@@ -319,7 +331,8 @@ def repo_runs_programs(root, folder):
     .git/branches (legacy remotes, Y2) and .git/modules are empty. In the brain root, whose .git/config
     and hooks the sandbox denies writing, the worktree scope, legacy files and modules are still checked.
     Round 13: the root is the brain's repository as git locates it (root_repository), and object
-    alternates, which let git read object stores elsewhere, are refused everywhere (F6)."""
+    alternates, which let git read object stores elsewhere, are refused everywhere (F6), except an empty
+    file, which names no store (cloud checkouts have one; 2026-12-15)."""
     in_root = root_repository(root, folder)
     rc, out = _run_git(folder, "rev-parse", "--git-dir", "--git-common-dir")
     if rc != 0:
@@ -332,7 +345,7 @@ def repo_runs_programs(root, folder):
                     "outside the sandbox")
     info = os.path.join(dirs[-1], "objects", "info") if dirs else ""
     for name in ("alternates", "http-alternates"):
-        if info and os.path.lexists(os.path.join(info, name)):
+        if info and not _absent_or_empty(os.path.join(info, name)):
             return (f"this repository has objects/info/{name}, which lets git read object stores "
                     "elsewhere outside the sandbox")
     rc, out = _run_git(folder, "config", "--no-includes", "--show-scope", "-z", "--list")

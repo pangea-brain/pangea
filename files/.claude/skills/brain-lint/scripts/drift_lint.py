@@ -6,8 +6,11 @@ dependency-free health script, a reader's check dates):
 
 1. duplicate lines: the same non-trivial line twice in one instruction,
    memory or wiki file (a rule pasted twice drifts apart when one copy is fixed);
+   in wiki/, table rows and lines made only of citations or links may repeat;
 2. oversized markdown: text files past a size where they stop being read whole
-   (SKILL.md over 500 lines, Anthropic's skill-authoring guidance);
+   (SKILL.md over 500 lines, Anthropic's skill-authoring guidance); a file meant
+   to be read whole is declared in `.brain/config.md` `lint.size_exceptions`,
+   {path or glob: reason};
 3. unregistered components: a skill or agent missing from
    `.brain/capability-map.md`, a script named in a SKILL.md that does not exist;
 4. check dates: a rule that describes a state (a path, a command, a version)
@@ -23,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fnmatch
 import json
 import os
 import re
@@ -50,6 +54,9 @@ CHECKED_RE = re.compile(r"\(checked ([^)]*)\)")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 SCRIPT_REF_RE = re.compile(r"(~/)?(?:\.claude/skills/([\w-]+)/)?scripts/([\w.-]+\.py)")
+CONFIG_RE = re.compile(r"```json brain-config[ \t]*\n(.*?)\n```", re.S)
+# `[source :: locator]`, `[page](path)`, `FACT`-style labels: what is left is the line's own text
+CITATION_RE = re.compile(r"\[[^\]]*::[^\]]*(?:\]|$)|\[[^\]]*\]\([^)]*\)|`[A-Z][A-Z_ -]*`")
 TABLE_SEP_RE = re.compile(r"^\|?[\s:|-]+\|?$")
 
 
@@ -82,18 +89,25 @@ def _body_lines(text: str):
             yield i + 1, lines[i]
 
 
+def _may_repeat(line: str) -> bool:
+    """A wiki table row, or a line with no words outside its citations and links."""
+    return line.startswith("|") or not re.search(r"\w", CITATION_RE.sub("", line))
+
+
 def duplicate_findings(root: Path) -> list:
     out = []
     for p in _files(root, DUP_GLOBS):
         if p.name in DUP_SKIP_NAMES:
             continue
+        rel = p.relative_to(root).as_posix()
         seen: dict = {}
         for n, line in _body_lines(p.read_text(encoding="utf-8", errors="replace")):
             s = " ".join(line.split())
             if len(s) < MIN_DUP_CHARS or TABLE_SEP_RE.match(s):
                 continue
+            if rel.startswith("wiki/") and _may_repeat(s):
+                continue
             seen.setdefault(s, []).append(n)
-        rel = p.relative_to(root).as_posix()
         for s, ns in seen.items():
             if len(ns) > 1:
                 out.append(f"drift: {rel}: line repeated {len(ns)} times (lines {', '.join(map(str, ns))}): "
@@ -101,16 +115,35 @@ def duplicate_findings(root: Path) -> list:
     return out
 
 
+def _size_exceptions(root: Path, out: list) -> list:
+    """Patterns of `lint.size_exceptions` that carry a reason; bad ones are reported in `out`."""
+    try:
+        m = CONFIG_RE.search((root / ".brain/config.md").read_text(encoding="utf-8"))
+        cfg = json.loads(m.group(1)) if m else {}
+    except (OSError, ValueError):
+        return []  # brain_lint reports a config it cannot read
+    lint_cfg = cfg.get("lint") if isinstance(cfg, dict) else None
+    exc = lint_cfg.get("size_exceptions", {}) if isinstance(lint_cfg, dict) else {}
+    if not isinstance(exc, dict):
+        out.append("drift: lint.size_exceptions must map a path or glob to its reason; ignored")
+        return []
+    bad = [k for k, why in exc.items() if not (isinstance(why, str) and why.strip())]
+    out += [f"drift: lint.size_exceptions {k!r} has no reason; ignored" for k in bad]
+    return [k for k in exc if k not in bad]
+
+
 def size_findings(root: Path) -> list:
-    out = []
+    out: list = []
+    excepted = _size_exceptions(root, out)
     for g, unit, limit in SIZE_LIMITS:
         for p in _files(root, [g]):
-            if p.name in DUP_SKIP_NAMES:
+            rel = p.relative_to(root).as_posix()
+            if p.name in DUP_SKIP_NAMES or any(fnmatch.fnmatchcase(rel, pat) for pat in excepted):
                 continue
             text = p.read_text(encoding="utf-8", errors="replace")
             size = text.count("\n") if unit == "lines" else len(text)
             if size > limit:
-                out.append(f"drift: {p.relative_to(root).as_posix()}: {size} {unit}, above {limit} "
+                out.append(f"drift: {rel}: {size} {unit}, above {limit} "
                            "(split it or move detail to references/)")
     return out
 

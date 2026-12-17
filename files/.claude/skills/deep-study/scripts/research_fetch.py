@@ -12,6 +12,11 @@ change it. Never prints key values; errors are redacted.
   research_fetch.py scrape URL [--provider firecrawl|exa] [--max-chars N] [--find TERM ...]
   research_fetch.py search QUERY --provider tavily|exa|firecrawl|openalex [-n N] [--max-chars N] [--find TERM ...]
 
+Exa only: a second key, EXA_API_KEY_BACKUP, is tried once when the first
+answers HTTP 402 (credits used up). Each paid answer reports `cost_usd` and
+`key` (first or backup) and adds one line, without query or URL, to
+`.brain/runtime.nosync/research/exa-spend.jsonl`.
+
 Output: one JSON object on stdout. Exit 0 ok, 1 provider/network error,
 2 usage or missing key. Contracts verified on the providers' docs 2026-09-29
 (Firecrawl v2, Tavily, Exa, OpenAlex). Stdlib only.
@@ -21,8 +26,10 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import http.client
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -30,10 +37,13 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-VERSION = "0.2.2"
+VERSION = "0.3.0"
 ROOT = Path(__file__).resolve().parents[4]
 KEY_NAMES = {"firecrawl": "FIRECRAWL_API_KEY", "tavily": "TAVILY_API_KEY",
              "exa": "EXA_API_KEY", "openalex": "OPENALEX_API_KEY"}
+EXA_BACKUP = "EXA_API_KEY_BACKUP"
+SPEND_LOG = Path(".brain/runtime.nosync/research/exa-spend.jsonl")
+TAG_RE = re.compile(r"[A-Z][A-Z_]{2,40}")
 OPTIONAL_KEY = {"openalex"}          # OpenAlex works without a key (smaller daily budget)
 TIMEOUT = 90
 DEFAULT_MAX_CHARS = 20000
@@ -73,6 +83,7 @@ ENV_TEMPLATE = """# Research API keys for .claude/skills/deep-study/scripts/rese
 FIRECRAWL_API_KEY=
 TAVILY_API_KEY=
 EXA_API_KEY=
+EXA_API_KEY_BACKUP=
 OPENALEX_API_KEY=
 """
 
@@ -123,8 +134,13 @@ def _passages(text: str, terms: List[str], max_chars: int) -> List[str]:
     return out
 
 
+def _plain(text: str) -> str:
+    """Half an emoji, left by a provider's cut, becomes "?": it can be neither hashed nor printed."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
 def _clip(text: Optional[str], max_chars: int) -> Dict[str, Any]:
-    text = text or ""
+    text = _plain(text or "")
     base = {"chars": len(text), "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
     if FIND:
         return {"passages": _passages(text, FIND, max_chars), **base}
@@ -145,8 +161,53 @@ def _call(opener: Opener, method: str, url: str, key: Optional[str],
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _error_tag(exc: urllib.error.HTTPError) -> str:
+    """Exa's error tag, e.g. NO_MORE_CREDITS; "" when absent or not a plain tag."""
+    try:
+        tag = json.loads(exc.read(4096).decode("utf-8")).get("tag")
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return ""
+    return tag if isinstance(tag, str) and TAG_RE.fullmatch(tag) else ""
+
+
+EXA_META: Dict[str, Any] = {}      # what the last Exa answer cost and which key paid
+
+
+def _exa(opener: Opener, env: Dict[str, str], path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    """One Exa call; on HTTP 402 one retry with the backup key."""
+    key, backup = _key(env, "exa"), env.get(EXA_BACKUP)
+    name = "first" if env.get(KEY_NAMES["exa"]) else "backup"
+    try:
+        r = _call(opener, "POST", "https://api.exa.ai" + path, key, body)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 402 or not backup or backup == key:
+            raise
+        name = "backup"
+        r = _call(opener, "POST", "https://api.exa.ai" + path, backup, body)
+    cost = r.get("costDollars")
+    EXA_META.update(cost_usd=cost.get("total") if isinstance(cost, dict) else None, key=name)
+    return r
+
+
+def log_spend(at: str, cmd: str) -> bool:
+    """Append the last Exa answer's cost; no query, URL or key. False when it cannot be written."""
+    p = ROOT / SPEND_LOG
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        # runs outside the sandbox, in a folder sandboxed commands can write: never through a
+        # link, never waiting on a pipe
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as fh:
+            if os.fstat(fd).st_nlink != 1:
+                return False
+            fh.write(json.dumps({"at": at, "provider": "exa", "cmd": cmd, **EXA_META}) + "\n")
+    except OSError:
+        return False
+    return True
+
+
 def _key(env: Dict[str, str], provider: str) -> Optional[str]:
-    key = env.get(KEY_NAMES[provider])
+    key = env.get(KEY_NAMES[provider]) or (env.get(EXA_BACKUP) if provider == "exa" else None)
     if not key and provider not in OPTIONAL_KEY:
         raise UsageError(
             f"{KEY_NAMES[provider]} is not set in .env (if `check` reports the key "
@@ -168,7 +229,7 @@ def scrape(url: str, provider: str, env: Dict[str, str], opener: Opener, max_cha
         return {"url": url, "title": meta.get("title"), "status_code": meta.get("statusCode"),
                 "source_url": meta.get("sourceURL") or meta.get("url"), **_clip(d.get("markdown"), max_chars)}
     if provider == "exa":
-        r = _call(opener, "POST", "https://api.exa.ai/contents", key, {"urls": [url], "text": True})
+        r = _exa(opener, env, "/contents", {"urls": [url], "text": True})
         res = (r.get("results") or [{}])[0]
         return {"url": url, "title": res.get("title"), "published": res.get("publishedDate"),
                 **_clip(res.get("text"), max_chars)}
@@ -186,7 +247,7 @@ def search(query: str, provider: str, n: int, env: Dict[str, str], opener: Opene
                  "snippet": x.get("content"), **_clip(x.get("raw_content"), max_chars)}
                 for x in r.get("results") or []]
     if provider == "exa":
-        r = _call(opener, "POST", "https://api.exa.ai/search", key,
+        r = _exa(opener, env, "/search",
                   {"query": query, "numResults": min(n, 100),
                    "contents": {"text": {"maxCharacters": max_chars}}})
         return [{"url": x.get("url"), "title": x.get("title"), "published": x.get("publishedDate"),
@@ -228,6 +289,7 @@ def run(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None,
                        help="return passages around this term (repeatable) instead of the page head")
     a = ap.parse_args(argv)
     FIND[:] = getattr(a, "find", []) or []
+    EXA_META.clear()
     env_path = ROOT / ".env"
     if env is None:
         env = load_env(env_path)
@@ -238,6 +300,8 @@ def run(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None,
         if a.cmd == "check":
             out["env_file"] = env_path.exists()
             out["providers"] = {p: (bool(env.get(k)) or p in OPTIONAL_KEY) for p, k in KEY_NAMES.items()}
+            out["exa_backup"] = bool(env.get(EXA_BACKUP))
+            out["providers"]["exa"] |= out["exa_backup"]
         elif a.cmd == "init-env":
             out["created"] = init_env(env_path)
             out["env_file"] = True
@@ -251,7 +315,8 @@ def run(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None,
         out.update(ok=False, error=str(exc))
         code = 2
     except urllib.error.HTTPError as exc:
-        out.update(ok=False, error=f"HTTP {exc.code} from {urllib.parse.urlsplit(exc.filename or '').netloc}")
+        host, tag = urllib.parse.urlsplit(exc.filename or "").netloc, _error_tag(exc)
+        out.update(ok=False, error=f"HTTP {exc.code} from {host}" + (f" ({tag})" if tag else ""))
         code = 1
     except (urllib.error.URLError, OSError, ValueError) as exc:
         out.update(ok=False, error=f"{type(exc).__name__}: {exc}")
@@ -259,7 +324,9 @@ def run(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None,
     except Exception as exc:  # no raw traceback: it could carry request details
         out.update(ok=False, error=f"internal error: {type(exc).__name__}")
         code = 1
-    print(redact(json.dumps(out, ensure_ascii=False, indent=2), env))
+    if EXA_META:      # also when reading the answer failed: the credits are spent
+        out.update(EXA_META, spend_logged=log_spend(now, a.cmd))
+    print(redact(_plain(json.dumps(out, ensure_ascii=False, indent=2)), env))
     return code
 
 

@@ -61,6 +61,50 @@ class DriftLintTests(unittest.TestCase):
         write(self.root, "wiki/index.md", line * 2)
         self.assertEqual(self.run_lint(), [])
 
+    def test_wiki_table_rows_and_citation_lines_may_repeat(self):
+        row = "| 7 | **Water the herbs, by the window** | 10 min | once a week | |\n"
+        cite = "[garden-notes-2026-01-01 :: notes/01_soil_and_light.md]\n"
+        fact = "`FACT` — [garden-notes-2026-01-01 :: notes/05_watering.md];\n"
+        link = "→ [garden-plan](garden/garden-plan.md), [status](garden/current-status.md).\n"
+        write(self.root, "wiki/page.md", (row + cite + fact + link) * 2)
+        self.assertEqual(self.run_lint(), [])
+
+    def test_wiki_prose_with_a_citation_is_still_a_duplicate(self):
+        line = "Water the tomatoes early in the morning, never at noon [book :: page 12].\n"
+        write(self.root, "wiki/page.md", line * 2)
+        self.assertEqual(len([x for x in self.run_lint() if "repeated 2 times" in x]), 1)
+
+    def test_table_row_repeated_in_an_instruction_file_is_a_duplicate(self):
+        row = "| push | only through brain_push.py, after every check has passed |\n"
+        write(self.root, "AGENTS.md", row * 2)
+        self.assertEqual(len([x for x in self.run_lint() if "repeated 2 times" in x]), 1)
+
+    def config(self, lint):
+        write(self.root, ".brain/config.md", "# Config\n\n```json brain-config\n" + json.dumps({"lint": lint}) + "\n```\n")
+
+    def test_size_exception_with_a_reason_silences_only_its_files(self):
+        for n in ("guide/soil", "guide/pruning", "other"):
+            write(self.root, f"wiki/{n}.md", "x" * 25001)
+        self.config({"size_exceptions": {"wiki/guide/*.md": "read whole before planning a season"}})
+        w = self.run_lint()
+        self.assertEqual(len(w), 1, w)
+        self.assertIn("wiki/other.md: 25001 chars", w[0])
+
+    def test_size_exception_without_a_reason_is_refused(self):
+        write(self.root, "wiki/big.md", "x" * 25001)
+        self.config({"size_exceptions": {"wiki/big.md": " "}})
+        w = self.run_lint()
+        self.assertEqual(len(w), 2, w)
+        self.assertTrue(any("size_exceptions" in x and "reason" in x for x in w), w)
+        self.assertTrue(any("wiki/big.md: 25001 chars" in x for x in w), w)
+
+    def test_malformed_size_exceptions_never_stop_the_lint(self):
+        write(self.root, "wiki/big.md", "x" * 25001)
+        self.config({"size_exceptions": ["wiki/big.md"]})
+        self.assertEqual(len(self.run_lint()), 2)
+        write(self.root, ".brain/config.md", "```json brain-config\n{broken\n```\n")
+        self.assertEqual(len(self.run_lint()), 1)
+
     def test_oversized_skill_and_insight(self):
         write(self.root, ".claude/skills/alpha/SKILL.md", "---\nname: alpha\n---\n" + "".join(
             f"line {i}\n" for i in range(520)))

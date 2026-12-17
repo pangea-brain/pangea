@@ -6,7 +6,8 @@ git does and limits where a fetch may go.
    or a `.git` symlink, gets the full checks; a subfolder of the brain counts as the root.
 2. F2: fetch, pull and ls-remote (when excluded from the sandbox) reach only approved repositories: guards.git_fetch_allow, or by
    default the URL patterns of guards.git_push_allow, for URLs named on the line and configured.
-3. F6: objects/info/alternates or http-alternates in the repository is refused.
+3. F6: objects/info/alternates or http-alternates in the repository is refused, unless it is an empty
+   regular file (2026-12-15: a cloud checkout has one, and it names no object store).
 4. F4: a gated fetch or pull in a repository whose index holds a submodule needs
    --no-recurse-submodules.
 5. F8: branch.<n>.description and remote.<n>.gh-resolved are on the config allow-list.
@@ -185,9 +186,34 @@ class F6Alternates(Round13):
         (Path(cls.empty_alt) / ".git/objects/info/alternates").write_text("", encoding="utf-8")
         cls.http = tracked(t / "f6-http")
         (Path(cls.http) / ".git/objects/info/http-alternates").write_text("https://x/\n", encoding="utf-8")
+        cls.empty_http = tracked(t / "f6-empty-http")
+        (Path(cls.empty_http) / ".git/objects/info/http-alternates").write_text("", encoding="utf-8")
+        cls.both = tracked(t / "f6-empty-then-full")
+        (Path(cls.both) / ".git/objects/info/alternates").write_text("", encoding="utf-8")
+        (Path(cls.both) / ".git/objects/info/http-alternates").write_text("https://x/\n", encoding="utf-8")
+        cls.blank = tracked(t / "f6-blank")
+        (Path(cls.blank) / ".git/objects/info/alternates").write_text("\n", encoding="utf-8")
+        cls.link = tracked(t / "f6-link")
+        (t / "f6-empty-target").write_text("", encoding="utf-8")
+        (Path(cls.link) / ".git/objects/info/alternates").symlink_to(t / "f6-empty-target")
+        cls.folder = tracked(t / "f6-folder")
+        (Path(cls.folder) / ".git/objects/info/alternates").mkdir()
+
+    def test_empty_alternates_pass(self):
+        for cwd in (self.empty_alt, self.empty_http):
+            for cmd in ("git fetch origin", "git pull --ff-only", "git push origin main"):
+                with self.subTest(cwd=cwd, cmd=cmd):
+                    self.passes_cfg(cmd, cwd)
+
+    def test_empty_alternates_pass_in_root_too(self):
+        self.assertIsNone(self.sg.repo_runs_programs(self.empty_alt, self.empty_alt))
+
+    def test_unreadable_counts_as_present(self):
+        under_a_file = Path(self.empty_alt) / ".git/objects/info/alternates/x"  # lstat: NotADirectoryError
+        self.assertFalse(self.sg._absent_or_empty(str(under_a_file)))
 
     def test_alternates_refused(self):
-        for cwd in (self.alt, self.empty_alt, self.http):
+        for cwd in (self.alt, self.http, self.both, self.blank, self.link, self.folder):
             for cmd in ("git fetch origin", "git pull --ff-only", "git push origin main"):
                 with self.subTest(cwd=cwd, cmd=cmd):
                     self.assertIn("alternates", self.denied_cfg(cmd, cwd))

@@ -36,7 +36,9 @@ python3 .claude/skills/brain-lint/scripts/drift_lint.py             # drift chec
 ```
 
 `drift:` warnings (migration 0062): a repeated line, keep one copy (or a
-pointer); an oversized file, split it or move detail to `references/`; an
+pointer); an oversized file, split it or move detail to `references/` (a page that
+must be read whole: `lint.size_exceptions` in `.brain/config.md`, a map of
+path pattern to reason); an
 unregistered skill or agent, add its row to `.brain/capability-map.md`; a
 missing script, fix the reference; a due check date, `instruction-prune`
 § Check dates.
