@@ -1,6 +1,6 @@
 ---
 name: source-verifier
-description: "Independent read-only check of load-bearing claims against their sources: re-reads each source live and returns the raw passage and a verdict per claim (verified, contradicted, not found). Use for deep-study step 5 and before a claim enters a rule or a wiki page. Not for open-ended research (researcher)."
+description: "Re-reads each source live and returns the raw passage and a verdict per claim. Use for deep-study step 5 and before a claim enters a rule or a wiki page. Not for open-ended research (researcher)."
 tools: Read, Grep, Glob, Bash, WebFetch, SubagentHandback, Write, Edit
 model: sonnet
 memory: project

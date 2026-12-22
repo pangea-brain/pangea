@@ -9,6 +9,7 @@ it is not in the brain's `conversation_language` ({{OWNER}}, 2026-11-06: third E
 from __future__ import annotations
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -47,7 +48,7 @@ class LangBrain(Brain):
     def set_language(self, lang):
         c = self.root / ".brain" / "config.md"
         t = c.read_text(encoding="utf-8")
-        t = t.replace('"conversation_language": "it",\n', "")
+        t = re.sub(r',\s*"conversation_language": "[a-z]{2}"(?=\s*\})|"conversation_language": "[a-z]{2}",\s*', "", t)  # last key or not
         if lang:
             t = t.replace('"timezone":', f'"conversation_language": "{lang}",\n  "timezone":', 1)
         c.write_text(t, encoding="utf-8")

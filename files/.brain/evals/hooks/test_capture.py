@@ -118,12 +118,20 @@ class TestCapture(BrainTestCase):
         self.assertNotIn("<brain-observations", out["hookSpecificOutput"]["additionalContext"])
         self.assertTrue(self.obs("pending", "sess-A.jsonl").exists())
 
-    def test_trivial_session_goes_straight_to_done(self):
+    def test_one_prompt_session_reaches_the_next(self):
+        # S6 (2026-12-22): one prompt can be the owner's only statement of a preference
         self.prompt("only one")
         self.end()
         rc, out, _ = self.start("sess-B")
-        self.assertNotIn("<brain-observations", out["hookSpecificOutput"]["additionalContext"])
-        self.assertTrue(self.obs("done", "sess-A.jsonl").exists())
+        self.assertIn("prompt: only one", out["hookSpecificOutput"]["additionalContext"])
+        self.assertTrue(self.obs("claimed", "sess-B", "sess-A.jsonl").exists())
+
+    def test_long_prompt_kept_whole(self):
+        long = "start " + "x" * 900 + " end"
+        self.prompt(long)
+        self.end()
+        rc, out, _ = self.start("sess-B")
+        self.assertIn(long, out["hookSpecificOutput"]["additionalContext"])
 
     def test_done_cli_and_stale_claim_release(self):
         self.prompt("a")

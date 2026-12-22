@@ -619,7 +619,8 @@ def excluded_git_subs(root) -> set:
 
 
 GATED_HELP = ("run the gated command alone, with plain words; quote text in single quotes; "
-              "an apostrophe cannot be written there: rephrase the text without it")
+              "an apostrophe, accented letter or other non-ASCII sign cannot be written there: "
+              "rephrase the text without it")
 PLAIN_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _./:@=+,%~-")
 
 

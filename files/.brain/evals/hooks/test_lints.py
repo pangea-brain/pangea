@@ -8,6 +8,7 @@ folders / agents before scope.
 """
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import os
@@ -1587,9 +1588,8 @@ class TestBrainLint(LintCase):
     def test_detects_yaml_a_real_parser_rejects(self):
         sk = self.f.root / ".claude/skills/llm-wiki/SKILL.md"
         text = sk.read_text(encoding="utf-8")
-        start = text.index("when_to_use:")
-        end = text.index("\n", start)
-        sk.write_text(text[:start] + 'when_to_use: "ingest this", "query that"' + text[end:], encoding="utf-8")
+        start = text.index("compatibility:")
+        sk.write_text(text[:start] + 'when_to_use: "ingest this", "query that"\n' + text[start:], encoding="utf-8")
         rc, out = self.f.run(BRAIN_LINT)
         self.assertEqual(rc, 1)
         self.assertRegex(out, r"skill llm-wiki: frontmatter line \d+: (quoted scalar followed by extra text|unescaped double quote)")
@@ -2045,6 +2045,35 @@ class TestICloudChecks(LintCase):
         self.assertFalse(brain_lint._ignored_untracked(self.f.root, "README.md"))         # tracked, not ignored
         self.git("add", "-f", "CLAUDE.local.md")
         self.assertFalse(brain_lint._ignored_untracked(self.f.root, "CLAUDE.local.md"))  # tracked
+
+    def test_ignored_env_is_a_warning_and_its_content_is_not_read(self):
+        """0089: with keys named after a service now caught, the content of the accepted root file would have
+        stopped every push. The read is recorded, since the sandbox hides the real file."""
+        sys.path.insert(0, str(BRAIN_LINT.parent))
+        sys.path.insert(0, str(SRC / ".claude" / "hooks" / "_lib"))
+        import brain_lint
+        from unittest import mock
+        name, read = "." + "env", []
+        self.init_repo()
+        self.f.w(name, "EXA_API_" + "KEY=" + "a1b2c3d4" * 4 + "\n")
+        real = Path.read_text
+
+        def spy(path, *a, **k):
+            read.append(path.name)
+            return self.TOKEN if path.name == name else real(path, *a, **k)
+
+        def seen(method, of=self.f.root / "README.md"):  # the sandbox hides the file: stand in for it
+            orig = getattr(Path, method)
+            return mock.patch.object(Path, method, lambda path, *a, **k: orig(of if path.name == name else path, *a, **k))
+        for line, wanted in (("other.txt", True), (name, False)):  # not ignored: named as an error, and read
+            (self.f.root / ".gitignore").write_text(line + "\n", encoding="utf-8")
+            read.clear()
+            with mock.patch.object(Path, "read_text", spy), seen("is_file"), seen("is_symlink"), seen("stat"):
+                errors, _ = brain_lint.check(self.f.root, False, dt.date.fromisoformat(TODAY), False)
+            out = "\n".join(errors)
+            self.assertEqual(name in read, wanted, out[-600:])
+            self.assertEqual(f"possible secret (github-token) in {name}" in out, wanted)
+            self.assertEqual(f"secret-like file in brain: {name}" in out, wanted)
 
     def test_pre_push_fsck(self):
         rc, out = self.f.run(BRAIN_LINT, "--pre-push")

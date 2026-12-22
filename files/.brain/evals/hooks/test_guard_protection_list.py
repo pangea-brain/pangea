@@ -78,6 +78,8 @@ class TestGuardProtectionList(unittest.TestCase):
     def test_every_unsandboxed_skill_script_is_protected(self):
         starts = excluded_skill_scripts()
         self.assertTrue(starts, "no python3 .claude/skills/... in sandbox.excludedCommands")
+        # meant to run outside the sandbox, whether or not this brain's settings say so yet
+        starts.append(SKILLS / "daily-journal/scripts/opening_run.py")
         needed = {p.relative_to(ROOT).as_posix() for p in reachable(starts)}
         missing = sorted(needed - protection_files())
         self.assertEqual(missing, [], "add these to PROTECTION_FILES in memory-write-guard.py")

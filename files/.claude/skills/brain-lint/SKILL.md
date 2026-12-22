@@ -1,7 +1,6 @@
 ---
 name: brain-lint
-description: Run the brain's deterministic structural lint (kernel files, config, settings and hook registration, skills, journal, secrets, layer separation) plus the wiki and memory lints, and explain the findings. Use when {{OWNER}} asks to check the brain's health, after structural changes, and before reporting a change as verified.
-when_to_use: {{OWNER}} says things like "controlla il brain", "brain lint", after editing settings/skills/hooks/policies, before a compatibility record.
+description: Run the brain's structural, wiki and memory lints and explain the findings. Use when {{OWNER}} asks to check the brain's health ("brain lint"), after editing settings, skills, hooks or policies, and before reporting such a change as verified.
 compatibility: "Claude Code 2.1.281+; bundled scripts need Python 3 (stdlib only)"
 metadata:
   version: 0.2.1
@@ -15,7 +14,7 @@ metadata:
 - **Non-goals:** fixing governance files automatically; promoting or deleting
   content; reading secret values (the scan reports pattern names only).
 - **Mode:** main context (short) — the work is done by deterministic scripts.
-- **Inputs:** the repository. **Outputs:** findings report in Italian.
+- **Inputs:** the repository. **Outputs:** findings report in the owner's language.
 - **Tools:** Bash for the scripts below; Read to inspect findings.
 - **Side effects:** none (read-only scripts), except `brain_move.py`, which
   moves what it is told to and rewrites references (step 4), and

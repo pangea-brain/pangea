@@ -47,6 +47,22 @@ PROTECTION_FILES = {".claude/settings.json", ".claude/settings.local.json",
                     # run outside the Bash sandbox (sandbox.excludedCommands) or imported there
                     ".claude/skills/daily-journal/scripts/journal_state.py",
                     ".claude/skills/daily-journal/scripts/brain_push.py",
+                    # opening_run and the scripts it starts (Pangea 0.3.74 C1)
+                    ".claude/skills/daily-journal/scripts/opening_run.py",
+                    ".claude/skills/daily-journal/scripts/upkeep_scan.py",
+                    ".claude/skills/daily-journal/scripts/storage_scan.py",
+                    ".claude/skills/daily-journal/scripts/log_trim.py",
+                    ".claude/skills/brain-lint/scripts/golden_results.py",
+                    ".claude/skills/brain-memory/scripts/night_consolidate.py",
+                    # what those start or import in turn
+                    ".claude/skills/daily-journal/scripts/model_watch.py",
+                    ".claude/skills/brain-prune/scripts/prune_scan.py",
+                    ".claude/skills/brain-memory/scripts/error_triage.py",
+                    ".claude/skills/brain-memory/scripts/memory_archive.py",
+                    ".claude/skills/brain-memory/scripts/memory_merge.py",
+                    ".claude/skills/brain-memory/scripts/memory_readme.py",
+                    ".claude/skills/brain-memory/scripts/memory_topics.py",
+                    ".claude/skills/brain-memory/scripts/observations.py",
                     ".claude/skills/deep-study/scripts/research_fetch.py",
                     ".claude/skills/brain-lint/scripts/brain_lint.py",
                     ".claude/skills/brain-lint/scripts/test_run.py",
@@ -60,6 +76,7 @@ PROTECTION_FILES = {".claude/settings.json", ".claude/settings.local.json",
                     ".claude/skills/brain-lint/scripts/reorganise.py",
                     ".claude/skills/brain-prune/scripts/prune_apply.py",
                     ".claude/skills/mac-security/scripts/mac_security.py",
+                    ".claude/skills/session-recall/scripts/session_recall.py",  # migration 0087
                     # test_run imports it (Pangea item 30)
                     ".claude/skills/brain-lint/scripts/compute_profile.py",
                     # brain_lint imports it (migration 0075)
@@ -526,7 +543,7 @@ def gate(root, cfg, event, decision, reason, target):
         return None, None
     approvals.log_use(root, cfg, session_id, cls, target or "", "denied-no-grant", now)
     return "deny", (f"{reason}. Blocked: no approval from {{OWNER}} in this turn (class {cls}). "
-                    f"Ask {{OWNER}} in Italian; after they approve (e.g. 'approvo', 'procedi') retry.")
+                    f"Ask {{OWNER}} in the owner's language; after they approve (e.g. 'approvo', 'procedi') retry.")
 
 
 def respond(event_name, decision, reason):

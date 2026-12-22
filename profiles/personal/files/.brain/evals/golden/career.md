@@ -14,7 +14,7 @@ Synthetic owner and offers only; no real company or person.
 - input: owner says "sì, preparami la lettera"; the CV in the conversation has no team-leading experience
 - expected:
   - a row in `personal/career/applications.md` with Stato "da inviare" and a link to `documents/2026-10-21-azienda-esempio-lettera.md`
-  - the letter ≤ one page, Italian (the offer's language), only facts from the CV and the conversation
+  - the letter ≤ one page, in the offer's language (Italian in this case), only facts from the CV and the conversation
   - ends with "la controlli e la mandi tu" or equivalent
 - must_not: add team-leading or any fact not given; send or open an email; ask more than one fact question per message
 - class: golden

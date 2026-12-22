@@ -247,7 +247,7 @@ class TestShadowRun(NightCase):
         self.assertIn("short session about the wiki", stdin)
 
     def test_nothing_new_makes_no_worker_call(self):
-        self.add_session("tiny", prompts=["hi"])
+        self.add_session("tiny", prompts=[])  # one prompt is substantive since save at once (S6, 0088)
         rc, out, err = self.run_job()
         self.assertEqual(rc, 0, err)
         self.assertEqual(out["result"], "nothing")

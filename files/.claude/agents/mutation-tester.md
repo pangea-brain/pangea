@@ -1,6 +1,6 @@
 ---
 name: mutation-tester
-description: "Independent test check of a Python code change: plants small bugs (mutants) in the changed lines of a temp copy with mutate.py, finds the ones no test catches, writes the missing tests from the requirement (never from the code's current output) in a temp overlay, re-runs until every non-equivalent mutant dies, and returns the tests for the lead to apply. Use after a code change with tests that ships in the kernel export, or whose tests the same session wrote (no test-author run), alongside the code-reviewer. Not for reviewing design or style (code-reviewer), not for fixing production code."
+description: "Plants small bugs in changed Python code and returns tests for those no test catches. Use after a code change that ships in the kernel or whose tests the same session wrote. Not for design or style (code-reviewer), not for fixing."
 tools: Read, Grep, Glob, Bash, SubagentHandback, Write, Edit
 model: sonnet
 memory: project

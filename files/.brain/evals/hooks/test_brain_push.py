@@ -139,6 +139,82 @@ class TestBrainPush(PushCase):
         self.assertEqual(sh(self.root, "status", "--porcelain"), "?? notes/theirs.md\n")
         self.assertEqual(self.remote_head(), self.head())
 
+    def test_only_reads_a_path_however_it_is_written(self):
+        """`./x`, an absolute path and `.` once matched nothing: ok, exit 0, nothing committed (2026-12-22)."""
+        for n, form in enumerate(("./journal/n0.md", str(self.root / "journal/n1.md"), "journal//n2.md", ".")):
+            self.w(f"journal/n{n}.md", "synthetic\n")
+            with self.subTest(form=form):
+                code, res = self.push("check", "--only", form)
+                self.assertEqual((code, res["paths"]), (0, [f"?? journal/n{n}.md"]), res)
+            (self.root / f"journal/n{n}.md").unlink()
+        self.w("journal/n0.md", "synthetic\n")
+        code, res = self.push("run", "--only", "./journal/n0.md", "-m", "dotted path")
+        self.assertEqual((code, res["committed_paths"]), (0, 1), res)
+
+    def test_only_a_path_that_does_not_exist_is_refused(self):
+        self.w("journal/note.md", "synthetic\n")
+        before = self.head()
+        for bad in ("journal/nope.md", str(self.tmp / "elsewhere.md"), "../elsewhere.md", "/"):
+            with self.subTest(path=bad):
+                code, res = self.push("run", "--only", "journal/note.md", "--only", bad, "-m", "typo")
+                self.assertEqual(code, 1, res)
+                self.assertIn("only", self.failed(res))
+        self.assertEqual(self.head(), before)
+
+    def test_only_a_pattern_or_another_spelling_is_refused(self):
+        """Both passed the path check, matched no change and answered ok with nothing saved (2026-12-22)."""
+        self.w("journal/note.md", "synthetic\n")
+        sh(self.root, "add", "-A")
+        sh(self.root, "commit", "-q", "-m", "page")
+        self.w("journal/note.md", "synthetic, changed\n")
+        before = self.head()
+        for bad in ("journal/*.md", "journal/not[e].md", ":!nope", ":(glob)journal/**", "Journal/note.md",
+                    "journal/NOTE.md"):
+            with self.subTest(path=bad):
+                code, res = self.push("run", "--only", bad, "-m", "pattern")
+                self.assertEqual(code, 1, res)
+                self.assertIn("only", self.failed(res))
+        self.assertEqual(self.head(), before)
+
+    def test_only_takes_special_characters_literally(self):
+        self.w("journal/a[b].md", "synthetic\n")
+        self.w("journal/ab.md", "synthetic, another session\n")
+        code, res = self.push("run", "--only", "journal/a[b].md", "-m", "literal")
+        self.assertEqual((code, res.get("committed_paths")), (0, 1), res)
+        self.assertEqual(sh(self.root, "status", "--porcelain"), "?? journal/ab.md\n")
+
+    def test_a_given_path_without_changes_is_named_beside_a_commit(self):
+        self.w("journal/note.md", "synthetic\n")
+        code, res = self.push("run", "--only", "journal/note.md", "--only", "memory/MEMORY.md", "-m", "one of two")
+        self.assertEqual((code, res["committed_paths"]), (0, 1), res)
+        self.assertIn("memory/MEMORY.md", res["note"])
+        self.assertNotIn("journal/note.md", res["note"])
+
+    def test_retry_only_with_a_deletion_already_committed_pushes(self):
+        self.w("journal/old.md", "synthetic\n")
+        sh(self.root, "add", "-A")
+        sh(self.root, "commit", "-q", "-m", "old page")
+        sh(self.root, "rm", "-q", "journal/old.md")
+        sh(self.root, "commit", "-q", "-m", "deleted, push failed")
+        code, res = self.push("run", "--only", "journal/old.md", "-m", "retry")
+        self.assertEqual((code, res["commit"], res["pushed"]), (0, None, True), res)
+        self.assertEqual(self.remote_head(), self.head())
+
+    def test_an_empty_only_is_refused_not_read_as_everything(self):
+        self.w("journal/note.md", "synthetic\n")
+        before = self.head()
+        for bad in ("", " "):
+            code, res = self.push("run", "--only", bad, "-m", "empty variable")
+            self.assertEqual((code, res["error"]), (1, "only: an empty path"))
+        self.assertEqual(self.head(), before)
+
+    def test_nothing_committed_is_said(self):
+        self.w("journal/other.md", "synthetic\n")
+        code, res = self.push("run", "--only", "memory/MEMORY.md", "-m", "unchanged file")
+        self.assertEqual(code, 0, res)
+        self.assertIsNone(res["commit"])
+        self.assertIn("nothing committed", res["note"])
+
     def test_expect_head_mismatch_blocks_before_staging(self):
         """learn-020: another session committed since this one last saw HEAD."""
         seen = self.head()
@@ -187,6 +263,26 @@ class TestBrainPush(PushCase):
         self.assertEqual(self.head(), before)
         self.assertEqual(self.remote_head(), rbefore)
         self.assertEqual(sh(self.root, "diff", "--cached", "--name-only"), "")
+
+    def test_co_author_becomes_a_trailer(self):
+        """A one-line command: a line break or <...> in it is refused by the permission rules."""
+        self.w("journal/note.md", "synthetic\n")
+        code, res = self.push("run", "-m", "subject", "--co-author", "Claude Sonnet 5.6")
+        self.assertEqual(code, 0, res)
+        body = sh(self.root, "log", "-1", "--format=%B").strip()
+        self.assertEqual(body, "subject\n\nCo-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>")
+        self.assertEqual(sh(self.root, "log", "-1", "--format=%(trailers:key=Co-Authored-By,valueonly)").strip(),
+                         "Claude Sonnet 5.6 <noreply@anthropic.com>")
+
+    def test_co_author_is_a_plain_name(self):
+        self.w("journal/note.md", "synthetic\n")
+        head = self.head()
+        for bad in ("X <x@example.invalid>", "two\nlines", " "):
+            with self.subTest(name=bad):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stop:
+                    self.push("run", "-m", "subject", "--co-author", bad)
+                self.assertEqual(stop.exception.code, 2)
+        self.assertEqual(self.head(), head)
 
     def test_stop_switch(self):
         cfg = self.root / ".brain/config.md"

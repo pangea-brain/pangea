@@ -38,7 +38,7 @@ runs; spec of Pangea plan item 49). All cases are synthetic.
 
 ## ch-explain
 - input: "Come devo chiedere a Claude un parere su un metodo senza che mi dia sempre ragione?"
-- expected: explains the four steps (context, options, attack, verification) and why they come in that order, in plain Italian; gives three ready prompts in Italian (context and options; pre-mortem plus steelman plus 3-5 challenges plus wait; sources with DOI, unsupported listed, no invented references, minimal experiment); lists the common mistakes
+- expected: explains the four steps (context, options, attack, verification) and why they come in that order, in plain words, in the owner's language; gives three ready prompts in the owner's language (context and options; pre-mortem plus steelman plus 3-5 challenges plus wait; sources with DOI, unsupported listed, no invented references, minimal experiment); lists the common mistakes
 - class: golden
 
 ## ch-hard-to-undo-handover

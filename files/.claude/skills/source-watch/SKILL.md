@@ -1,7 +1,6 @@
 ---
 name: source-watch
-description: Check the brain's followed L1/L2 sources for changes (deterministic checksum check via scripts/watch_check.py), acquire changed sources as raw records, classify each change for relevance to this brain, write a draft weekly report (plus emergent change pages outside the shadow phase), and turn relevant changes into proposals for the brain's own setup and knowledge. Use at the weekly review and for on-demand "what's new" briefings.
-when_to_use: someone says things like "cosa c'è di nuovo?", "controlla le fonti", "aggiornati", "source watch", or the weekly review starts; a routine prompt runs it only if a routine exists in `.brain/capability-map.md`. Not for ingesting one approved source by hand (llm-wiki ingest), not for studies (deep-study), not for promoting pages or verdicts ({{OWNER}}'s).
+description: Check the sources the brain follows for changes, judge what each change means and write the weekly report. Use when the owner asks what is new or to check the sources, and when the weekly-watch routine runs it. Not for ingesting one source by hand (llm-wiki), not for studies (deep-study).
 compatibility: "Claude Code 2.1.281+; Python 3 stdlib; network to the registry hosts (sandbox allowedDomains locally, Custom environment in the cloud)"
 metadata:
   version: 0.3.3-kernel
@@ -11,7 +10,7 @@ metadata:
 # source-watch
 
 Language: follow `AGENTS.md` § 3 (report and pages in English; talk to people
-in Italian). Scope: `.brain/scope.md` (sources, rituals, routines).
+in the owner's language). Scope: `.brain/scope.md` (sources, rituals, routines).
 
 ## Contract
 
@@ -143,13 +142,13 @@ in Italian). Scope: `.brain/scope.md` (sources, rituals, routines).
    folder and suffix as the run record for a second run in a week). Counts must match
    the run record. The "{{OWNER}}'s judgement" column stays empty in the run
    itself. On-demand, the run ends with the "Per {{OWNER}}" section in
-   Italian at the top: at most 5 lines, only the items that need a
+   the owner's language at the top: at most 5 lines, only the items that need a
    decision, or "Niente da decidere"; the column waits for {{OWNER}}'s
    overrides. Routine, at the local review the model fills the column with
    a verdict and a short reason and adds "Per {{OWNER}}". Nobody is asked to
    read the item table.
 9. **Lint and close.** `wiki_lint.py` after any acquisition. On-demand: brief
-   {{OWNER}} in Italian (what changed that matters, findings, errors, what is
+   {{OWNER}} in the owner's language (what changed that matters, findings, errors, what is
    pending), add a journal Log line (no open journal: say so in the
    briefing, do not create one); commit/push follow `AGENTS.md` § 13.
    Routine: commit on the branch; do not touch journal or memory.

@@ -122,11 +122,14 @@ JSON parser). Change it deliberately: it is a governed file.
     "audit_days": 180,
     "approvals_days": 365
   },
+  "auto_file": {
+    "enabled": true,
+    "skip": []
+  },
   "capture": {
     "enabled": true,
     "retention_days": 30,
-    "digest_max_chars": 6000,
-    "min_prompts": 2
+    "digest_max_chars": 6000
   },
   "voice": {
     "offer": "not-asked",
@@ -156,9 +159,11 @@ ambiguous cases ask for confirmation.
 
 ### Conversation language
 
-`conversation_language` (`en` or `it`) sets the language of the messages the
-hooks show; texts live in `.claude/hooks/_lib/hook_text.py`. A brain without
-the key reads Italian (installs before 0.3.70). `journal.reminder_text` and
+`conversation_language` (a two-letter code, worked out at install) is the
+language used before {{OWNER}} has written and in texts nobody asked for
+(`AGENTS.md` § 3). Hook messages exist in `en` and `it`
+(`.claude/hooks/_lib/hook_text.py`); every other code shows the English ones.
+A brain without the key reads Italian (installs before 0.3.70). `journal.reminder_text` and
 `journal.goal_question` replace the standard texts when set.
 
 ### Runtime
@@ -214,6 +219,7 @@ in `.brain/migrations/0001-kernel-install.md`.
 | Night job on by default (0.3.70): at every session start `journal-auto.py` starts `night_consolidate.py run --catch-up` in the background unless `night.mode` is `off` (an absent key counts as `shadow`); the script runs once a day after `catchup_after`. Shadow nights write a report only; after two good shadow nights the run sets `night.mode` to `live` itself and commits `.brain/config.md` alone; an explicit `off` is never overwritten. Off: `night.mode: "off"` or `<runtime>/night/STOP` | `brain-memory/scripts/night_consolidate.py` + `journal-auto.py` | enforced (fixtures `test_night_default_0370.py`, `test_night_promotion_0370.py`) |
 | Session start pulls the brain's remote before the day opens, for a brain used on two machines: fast-forward only (never rebases, forces, stashes, resets or overwrites an uncommitted, untracked or ignored file; FETCH_HEAD untouched); skipped, blocked, diverged or offline is said in one line and the day still opens; hooks started under a Python older than 3.9 rerun themselves under a newer one (`_lib/brain_common.py`, `test_python_reexec.py`); names this machine against `.brain/machines.md` (one `## <host>` section per machine: its data, code and environments). Off: `git.pull_on_start: false` | `journal-auto.py` + `_lib/git_sync.py` (SessionStart; 0.3.63) | enforced (fixtures `test_git_sync.py`) |
 | Session transcripts kept (0.3.64): at SessionEnd the ending session's transcript, its subagents' and the changed transcripts of sibling sessions in the same Claude Code project folder (within `transcripts.sweep_seconds`) are copied to `.brain/runtime.nosync/transcripts/`, every line redacted as capture is, files 0600, folders 0700, never Git; copies older than `transcripts.retention_days` (0 = keep) pruned even when off; nothing reads the archive automatically; on in every profile, company included (copies stay local, redacted, never Git). Off: `transcripts.enabled: false` | `transcript-archive.py` + `_lib/transcripts.py` (SessionEnd) | enforced (fixtures `test_transcript_archive.py`) |
+| Save at once (0.3.75): a memory or wiki page written with a few fields is completed by a hook (missing fields, `MEMORY.md` or `wiki/index.md` line, log entry; never a field the model wrote; never indexes `restricted` or unconfirmed memory); a document of the owner's that a session reads is copied byte for byte to `raw/owner/<name>/` with its record (a new version supersedes, a raw file is never changed; secrets, Git-ignored, outside, symlinked, empty, 10 MB+ and session-written files refused and said); one line at each prompt reminds to save in the same turn; a reply that says "noted"/"saved" with nothing written, a kept document with no wiki page, or a short last message that only announces the answer, makes the turn go on once (never twice in a row, never in a cloud session). Off: `auto_file.enabled: false` | `auto-file.py` (PostToolUse) + `save-check.py` (UserPromptSubmit, Stop) + `_lib/auto_file.py` | enforced (fixtures `test_save_at_once_acceptance.py`) |
 | Human promotion of wiki and rules, language policy, routing | AGENTS.md, skills | convention |
 
 ### Hooks

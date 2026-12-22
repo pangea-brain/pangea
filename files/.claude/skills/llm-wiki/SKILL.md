@@ -1,7 +1,6 @@
 ---
 name: llm-wiki
-description: Maintain the brain's LLM Wiki — ingest an approved source into raw/ and wiki/, answer questions from the wiki with citations, or lint the wiki. Use when {{OWNER}} asks to add/process a source, query what the wiki knows, file an answer back, or health-check the wiki.
-when_to_use: {{OWNER}} says things like "ingest this source", "what does the wiki say about…", "file this answer in the wiki", "lint/check the wiki". Not for journal entries or personal memory.
+description: Maintain the brain's wiki. Use when {{OWNER}} asks to add or process a source (file, link, document), asks what the wiki or the brain knows about a topic, wants an answer filed in the wiki, or wants the wiki checked. Not for journal entries or personal memory, not for research across several sources (deep-study).
 compatibility: "Claude Code 2.1.281+; bundled scripts need Python 3 (stdlib only); fetch needs network to registered hosts"
 metadata:
   version: 0.3.1
@@ -10,7 +9,7 @@ metadata:
 
 # llm-wiki
 
-Language: follow `AGENTS.md` §3 (wiki pages in English; talk to {{OWNER}} in Italian).
+Language: follow `AGENTS.md` §3 (wiki pages in English; talk to {{OWNER}} in the owner's language).
 Spec: `.brain/references/llm-wiki.md`. Invariants: `.brain/schema.md`.
 
 ## Contract

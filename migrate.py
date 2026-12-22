@@ -2093,6 +2093,19 @@ def brain_python() -> tuple:
     return best[1], best[2]
 
 
+def language_of(source: Path, conf: dict, given=None) -> str:
+    """A brain keeps its language whatever is given, and with no key that is Italian (before 0.3.70 there was
+    no other); one written by hand that is no code ("en-US") has had the English texts. A plain folder's is
+    worked out from its files (language.py)."""
+    lang = load_module("pangea_language", Path(__file__).resolve().parent / "language.py")
+    if not is_brain(source):
+        return lang.detect(given, source)[0]
+    if given is not None:
+        lang.detect(given, None)  # a wrong code is refused here too
+    own = conf.get("conversation_language", "it")
+    return own if lang.valid(own) else lang.DEFAULT
+
+
 def default_values(source: Path, target: Path, values: dict, sample: bool) -> dict:
     """Placeholder values: the owner's are never guessed; the rest come from the SOURCE (its config, its
     folder name), never from the target's name (coach-brain, 2026-11-07: BRAIN_NAME=coach-brain-pangea)."""
@@ -2112,6 +2125,7 @@ def default_values(source: Path, target: Path, values: dict, sample: bool) -> di
     if sample:
         vals.update({ph("OWNER"): "owner", ph("OWNER_ID"): "owner"})
     vals.update({ph(k.strip("{}")): v for k, v in (values or {}).items()})
+    vals[ph("LANGUAGE")] = language_of(source, old_conf, vals.get(ph("LANGUAGE")))  # a given one never wins over a brain's
     if ph("LEAD") not in vals:  # who set the brain up: the source's, else the owner (their own brain)
         lead = old_conf.get("lead")
         vals[ph("LEAD")] = lead if isinstance(lead, str) and lead.strip() else vals.get(ph("OWNER"), "the project lead")
@@ -2715,6 +2729,8 @@ def install(release: Path, target: Path, doc: dict, env) -> None:
            f"--lead={v[ph('LEAD')]}", "--no-verify"]  # with =: a value may start with a dash
     # install.py has no default kind: without a profile the new brain is personal, as before 0.3.63.
     cmd += ["--profile", doc["profile"]] if doc.get("profile") else ["--brain-kind=personal"]
+    if v.get(ph("LANGUAGE")):  # a plan from before 0.3.74 names none
+        cmd.append(f"--language={v[ph('LANGUAGE')]}")
     p = subprocess.run(cmd, env=clean_env(env), capture_output=True, text=True, timeout=900)
     if p.returncode != 0:
         raise RuntimeError(f"install.py failed: {(p.stdout + p.stderr)[-500:]}")
@@ -2894,7 +2910,7 @@ def merge_phase(source: Path, target: Path, doc: dict, rendered: dict, inst, man
 def config_phase(source: Path, target: Path, doc: dict, rendered: dict, inst, many=False) -> list:
     """The config block: the kernel's plus this brain's values. With several sources it merges into the block
     so far, and the brain's own name never comes from a source. A brain that names no conversation language
-    spoke Italian (before 0.3.70 there was no other) and keeps it; a plain folder gets the install's default."""
+    spoke Italian (before 0.3.70 there was no other) and keeps it; a plain folder gets the plan's language."""
     entries = doc["entries"]
     base = (target / CONFIG).read_bytes()
     new = base
@@ -2905,7 +2921,9 @@ def config_phase(source: Path, target: Path, doc: dict, rendered: dict, inst, ma
         there = (source / CONFIG).is_file() and not (source / CONFIG).is_symlink()
         conf = read_block(read_source(source, CONFIG)) if there else {}
         new = inst.with_language(new, conf.get("conversation_language", "it"))
-    elif new == base:
+    elif not many and doc.get("values", {}).get(ph("LANGUAGE")):
+        new = inst.with_language(new, doc["values"][ph("LANGUAGE")])
+    if doc["kind"] != "brain" and new == base:
         return []
     put(target, CONFIG, new)
     return [CONFIG]
@@ -4398,6 +4416,9 @@ def values_many(srcs: list, tgt: Path, values: dict) -> tuple:
         seen = [(s.name, v[ph(key)]) for s, v in zip(srcs, per)]
         if ph(key) not in given and len({v for _, v in seen}) > 1:
             differ.append(f"{key} ({', '.join(f'{n}={v}' for n, v in seen)})")
+    # a brain's own language first, as config_phase merges them
+    per[0] = {**per[0], ph("LANGUAGE"): next((v[ph("LANGUAGE")] for s, v in zip(srcs, per) if is_brain(s)),
+                                             per[0][ph("LANGUAGE")])}
     if differ:
         return None, "values differ between the sources; give them (--value KEY=VALUE): " + "; ".join(differ)
     return per[0], ""
@@ -4752,6 +4773,9 @@ def build_many(srcs: list, target: Path, release: Path, doc: dict, rendered: dic
         merged += merge_phase(src, target, sub, rendered, inst, many=True)
     for sub, src in reversed(list(zip(subs, srcs))):  # the last merged wins a key: the first source
         merged += config_phase(src, target, sub, rendered, inst, many=True)
+    if all(s["kind"] != "brain" for s in subs) and doc["values"].get(ph("LANGUAGE")):
+        put(target, CONFIG, inst.with_language((target / CONFIG).read_bytes(), doc["values"][ph("LANGUAGE")]))
+        merged.append(CONFIG)
     for rel, chunks in merged_indexes(srcs, target, subs, rendered).items():
         text = (target / rel).read_text(encoding="utf-8") if (target / rel).is_file() else ""
         for chunk in chunks:

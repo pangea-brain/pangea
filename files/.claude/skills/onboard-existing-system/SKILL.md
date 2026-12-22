@@ -1,7 +1,6 @@
 ---
 name: onboard-existing-system
-description: Non-destructive, read-only audit of an existing script, notebook, application, engine, service or workflow, producing a system card for .brain/system-registry.md, missing-evidence questions and integration options. Use when {{OWNER}} wants to bring an existing system into the brain. Never executes, copies, modifies or migrates the system.
-when_to_use: {{OWNER}} says things like "ho uno script/notebook/app che…", "integriamo questo motore", "censisci questo sistema". Not for writing new software.
+description: Read-only audit of an existing script, notebook, app, service or workflow, ending in a system card and integration options. Use when {{OWNER}} says they already have such a system and wants it in the brain or connected to it. Never runs, copies or changes it. Not for writing new software.
 compatibility: "Claude Code 2.1.281+"
 metadata:
   version: 0.1.1
@@ -60,7 +59,7 @@ failure modes, supervision required.
    ownership and maintenance allow); reimplementation (only with motivation and
    an equivalence plan). Criteria: value, effort, coupling, privacy, security,
    reproducibility, failure containment, maintenance, reversibility.
-5. Register the card, then present it and the recommendation in Italian.
+5. Register the card, then present it and the recommendation in the owner's language.
 6. Outputs of the system, once integrated, enter the brain as artifacts or
    candidate evidence — never directly as canonical knowledge, confirmed memory,
    decisions or publishable content.

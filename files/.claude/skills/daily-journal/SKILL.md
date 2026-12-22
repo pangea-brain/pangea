@@ -1,17 +1,16 @@
 ---
 name: daily-journal
-description: Run the brain's daily journal — opening briefing, checkpoints and closing — when the journal-auto hook asks for the opening, when the journal-trigger hook reports a pending action record, or when {{OWNER}} asks for a checkpoint or a journal status. Consumes each action record exactly once via scripts/journal_state.py.
-when_to_use: Hook context says journal-auto created today's page (opening step) or an action record (event=open or event=close) is pending; a journal-checkpoint Stop request; {{OWNER}} asks "checkpoint", "segna nel giornale", "stato del giornale", or confirms a reopen/retroactive close. Not for wiki knowledge or standalone memory requests.
+description: Open, checkpoint and close the brain's daily journal. Use when a hook reports a pending action record (event=open or event=close) or asks for a checkpoint, or when {{OWNER}} asks for a checkpoint, a note in the journal, the journal status, a reopen or a retroactive close. Not for wiki knowledge or standalone memory requests.
 compatibility: "Claude Code 2.1.281+ with the brain's classic hooks; bundled scripts need Python 3 (stdlib only)"
 metadata:
-  version: 0.1.11
-  status: "claude-code 2.1.281: implemented; hooks fixture-tested; semantic behavior not yet evaluated"
+  version: 0.2.0
+  status: "claude-code 2.1.281: implemented; hooks fixture-tested; semantic behavior not yet evaluated; 0.2.0 one-command opening (2026-12-18)"
 ---
 
 # daily-journal
 
 Language: `AGENTS.md` §3 — journal files in English; briefings and closings to
-{{OWNER}} in Italian. Trigger rules and state machine are deterministic
+{{OWNER}} in the owner's language. Trigger rules and state machine are deterministic
 (`.brain/config.md`, `journal-trigger` hook); this skill handles content only.
 
 ## Contract
@@ -57,8 +56,9 @@ does it match `sandbox.excludedCommands` and run outside the Bash sandbox
 (migration 0009).
 
 Push script: `python3 .claude/skills/daily-journal/scripts/brain_push.py
-check | run -m "<subject>" [-m "<paragraph>"]` — blocking pre-checks, commit,
-push, remote verification (push and remote checks skipped in `local` git
+check | run --only <path> -m '<subject>' --co-author '<Claude model>'` on one line, in single
+quotes (a line break, `<address>`, double quote, apostrophe or accented letter is refused: plain ASCII; the script writes the Co-Authored-By line;
+`commit: null` = nothing committed, `note` says why) — blocking pre-checks, commit, push, remote verification (push and remote checks skipped in `local` git
 mode); JSON output, refusal is authoritative. Same bare
 command rule (migration 0010). Also used after a completed unit of work
 (`AGENTS.md` § 13). `run` waits up to 5 minutes for a parallel session's
@@ -70,81 +70,61 @@ push (the `git` lock) before refusing, so call it with the Bash tool's
 The journal-auto hook (SessionStart) creates today's page at the first
 session of the day and writes one action record (event=open, trigger_kind
 `journal-auto`) for that session, also when it only sealed a past day while
-today is open. Run all five steps on it before answering {{OWNER}}'s first
+today is open. Run the steps before answering {{OWNER}}'s first
 message, whatever that message is, even one that says to wait for a go (the
-recovery close and its commit too), because the briefing is how they learn
-the brain's state: no greeting is needed, and journal-guard requests one
-continuation if the session stops with it unconsumed. "buongiorno" is an alias: it gives the full briefing on request
-through its own record; one run consumes and completes both records. If
-today's briefing was already given in this session, keep it short and say
-so.
+recovery close and its commit too); journal-guard requests one
+continuation if the session stops with the record unconsumed. "buongiorno"
+is an alias: it gives the full briefing on request, also with nothing to
+report, through its own record; one run consumes and completes both
+records. If today's briefing was already given in this session, keep it
+short and say so.
 
-1. `journal_state.py consume <action_id>` — if refused, stop and tell {{OWNER}} the
-   reason (never proceed on an unverifiable record).
-2. Read: the previous journal (its Next actions / Open questions, and the
-   `- Carries:` lines of its session blocks: each carry that
-   is not `none` and not shown done later that day goes, once, under a
-   `## Carryover in` section of today's page, placed before `## Log` and
-   created if missing, with the session it came from; a carry is shown
-   done only when a later block's `- Done:` names the same work (same
-   action on the same thing, or its commit or path); when unsure, carry it,
-   since a stale carry costs one line and a lost one is forgotten work),
-   `memory/working.md`, and today's file if it already has content.
-   Run `python3 .claude/skills/daily-journal/scripts/upkeep_scan.py`
-   (read-only; it includes the `prune_scan.py --due` check) and act on
-   § Upkeep below for its `mode`.
-   Run `python3 .claude/skills/daily-journal/scripts/storage_scan.py`
-   (read-only): if `low_space` (free disk under 10 GB), the briefing warns
-   with the free GB; if `stale` lists temp folders of this brain's Claude
-   Code sessions idle for more than 24 hours, run its `delete_command`; the
-   count and MB freed go to the journal Log, not the briefing.
-   Run `python3 .claude/skills/daily-journal/scripts/log_trim.py` (age caps
-   `logs` in `.brain/config.md`): removals go to the journal Log, not
-   the briefing; a refusal (`ok: false`) is one briefing line.
-   Run `python3 .claude/skills/brain-lint/scripts/compute_profile.py show`
-   (test and mutation budgets follow the machine): when it
-   says `remeasured: true` because the machine changed, the briefing says the
-   new budgets in one line (parallel test files, mutants per run); a first
-   measure or an age remeasure goes to the journal Log only.
-   Memory is written directly during sessions: run
-   `memory_lint` and name any memory flagged instruction-like or over the
-   index cap in the briefing; nothing waits for promotion.
+1. `python3 .claude/skills/daily-journal/scripts/opening_run.py <action_id>`,
+   one bare command. It consumes the record, runs the scans and the log
+   trim, completes the record and prints only what needs you. `refused`:
+   stop and tell {{OWNER}} the reason (never proceed on an unverifiable
+   record). `nothing_to_report: true`: no briefing and no goal question,
+   answer the message; `to_log` waits for the next Log line. `refused`
+   with "Operation not permitted" means that `sandbox.excludedCommands`
+   lacks this command: run `journal_state.py consume <action_id>`, then the
+   scripts in `SCRIPTS` of `opening_run.py` one by one, read the last day's
+   page for what it left open, then `journal_state.py complete-open
+   <action_id>`, and say so in the briefing. `not_completed`: act on the
+   findings all the same, then run that `complete-open` once. No output at
+   all (the run was killed after consuming): go on with the same scripts
+   one by one, without `consume`.
+2. Act on each entry of `findings` by its `source`; each of `failed` is one
+   briefing line (the script's name, what is missing without it):
+   - `previous_journal`: what the last day left open. Each carry not shown
+     done later that day goes, once, under a `## Carryover in` section of
+     today's page (before `## Log`, created if missing), with the session
+     it came from. Shown done means that a later block's `- Done:` names
+     the same work (same action on the same thing, or its commit or path);
+     when unsure, carry it: a lost carry is forgotten work.
+   - `upkeep_scan`: § Upkeep below, for its `mode`.
+   - `storage_scan`: `low_space` is a briefing warning with the free GB;
+     for stale temp folders run the `delete_command`, count and MB freed
+     to the journal Log only.
+   - `log_trim` fails: one briefing line. `compute_profile`: the machine
+     changed, say the new test and mutation budgets in one line.
+   - `memory_lint`: name in the briefing any memory flagged
+     instruction-like or over the index cap.
+   - `golden_results`: one line, the monthly blind check of 5 graded
+     golden cases is due (`.brain/evals/README.md` § Blind grading).
+   - `prune_proposals`: one line each (what, why) and ask the owner to
+     decide; never applied before the answer.
+   - `night_consolidate`: § Night report below.
+   - `own_checks`: the file named by `journal.opening_checks` in
+     `.brain/config.md`, this brain's own checks: run them and add their
+     lines.
    **Skill nudge** (close step 6b, which a sealed day never ran): if the
-   previous days' Log shows the same workflow done by hand twice, or a skill
-   {{OWNER}} corrected, the briefing proposes it in one line, in plain words
+   Log pages you read here show the same workflow done by hand twice, or a
+   skill {{OWNER}} corrected, propose it in one plain line
    ("skill nudge: <what> → capability-assessment"); none if none.
-   **Prune proposals:** when `upkeep.delicate` is
-   `"ask"` and `.brain/prune-proposals.md` has open `- [ ]` lines, the
-   briefing presents them one line each (what, why) and asks the owner to
-   decide; never applied before the answer.
-   **Night consolidation**, when the
-   brain-config `night.mode` is not `off`: `python3
-   .claude/skills/brain-memory/scripts/night_consolidate.py status` (mode,
-   last run, failures, login probe). A night agent runs it at 03:30; a brain
-   without one gets it from `journal-auto` at the first session after
-   `catchup_after` (05:00), in the background (`run --catch-up`), so that
-   day's report is read at the next opening. While the mode is `shadow`,
-   read the newest `.brain/runtime.nosync/night/shadow-<date>.md` not yet
-   named in a Log line and judge it (are the would-apply lessons right, are
-   the rejections right, did the input carry enough signal): one Log line
-   with the verdict, and one briefing line with the good shadow nights
-   counted (`good_shadow` in `status`). Nobody is asked to turn it live:
-   after two good shadow nights the run itself sets `night.mode` to `live`
-   and commits `.brain/config.md` (`promoted_at` in `status`); the next
-   opening writes one Log line and one briefing line ("night job now
-   live"). An explicit `off` in the config is the owner's and stays.
-   While the mode is `live`, read the newest
-   `.brain/runtime.nosync/night/live-<date>.md` not yet named in a Log line
-   (what the night wrote and committed, any failure) and the open `- [ ]`
-   items of `memory/night-review.md`: one Log line, one briefing line
-   (count of new lessons, count of open review items). Judge each open
-   item yourself (apply it through `brain-memory`, or drop it), tick it
-   `- [x]` with one line on the outcome; {{OWNER}} is not asked
-   (`pref-auto-capture-auto-apply`). A wrong night lesson is superseded,
-   never silently deleted.
-3. Brief {{OWNER}} in Italian: yesterday's outcome and open items, active goals and
-   constraints from working memory, anything stale. Distinguish observed facts
-   (files, logs) from declared ones.
+3. Brief {{OWNER}} in the owner's language, short: what the findings need them to know, the last
+   day's outcome and open items, active goals and constraints from
+   `memory/working.md`, anything stale. Distinguish observed facts (files,
+   logs) from declared ones. Write `to_log` and what you did in one Log line.
 4. If the opening payload states a goal, write it under `## Goal` in today's
    journal. Goals in `memory/working.md` are standing goals for the
    briefing (step 3), not today's goal: they never count as known here,
@@ -153,7 +133,27 @@ so.
    `conversation_language`: `Qual è l'obiettivo della sessione di oggi?`
    (`it`, or no key) or `What is the goal of today's session?` (`en`); a
    `journal.goal_question` in the config wins.
-5. `journal_state.py complete-open <action_id>`.
+
+### Night report
+
+The night job runs at 03:30; a brain without a night agent gets it from
+`journal-auto` at the first session after `catchup_after` (05:00), in the
+background, so its report is read at the next opening. Read the file in
+`unread_report`, and any failure in the finding:
+
+- mode `shadow`: judge it (are the would-apply lessons right, are the
+  rejections right, did the input carry enough signal): one Log line with
+  the report's file name and the verdict, one briefing line with the good
+  shadow nights (`good_shadow`). Nobody is asked to turn it live: after two
+  good nights the run sets `night.mode` to `live` and commits the config
+  (`promoted_at`); the next opening says so in one Log line and one briefing
+  line. An explicit `off` in the config is the owner's and stays.
+- mode `live`: one Log line with the report's file name, one briefing line
+  (new lessons, open review items). Judge each open `- [ ]` item of
+  `memory/night-review.md` yourself (apply it through `brain-memory`, or
+  drop it) and tick it `- [x]` with one line on the outcome; {{OWNER}} is not
+  asked (`pref-auto-capture-auto-apply`). A wrong night lesson is
+  superseded, never silently deleted.
 
 ## Upkeep (opening step 2)
 
@@ -169,11 +169,7 @@ on, a source followed, no `reports/weekly/` report for this ISO week),
 `scope` (`.brain/scope.md` still `not-defined`), plus `idle_days` and
 `after_idle` (7 days or more without a journal page). It runs at every
 opening, so the backlog is caught whatever the owner asks that day and
-however long the brain sat idle. The same step runs
-`python3 .claude/skills/brain-lint/scripts/golden_results.py anchor-due`;
-when it prints `"due": true`, the briefing gets one line: a monthly blind
-check of 5 graded golden cases is due (`.brain/evals/README.md` § Blind
-grading).
+however long the brain sat idle.
 
 - **`assisted`** (opt-in, `upkeep.mode` in `.brain/config.md`): the
   briefing gives one line per due item and proposes its procedure.
@@ -394,8 +390,9 @@ journal-auto (that day's commits, an index placeholder line), without asking
    failed check under Blockers.
 8. `journal_state.py finalize-close <action_id>`; if it lists problems, fix them
    and retry once; otherwise report what is missing.
-9. `ListAgents`, then `brain_push.py run --only <path> ... -m "journal close
-   YYYY-MM-DD"`, one `--only` per path this session touched plus the day's
+9. `ListAgents`, then, on one line,
+   `brain_push.py run --only <path> ... -m 'journal close YYYY-MM-DD' --co-author '<Claude model>'`,
+   one `--only` per path this session touched plus the day's
    page, `journal/index.md` and `memory/working.md` (`CLAUDE.md` § Parallel
    sessions; aligned 2026-12-01): a live peer's commits do not stop the
    close. With no live peer, also pass `--expect-head <sha>`, the HEAD this
@@ -403,7 +400,7 @@ journal-auto (that day's commits, an index placeholder line), without asking
    commit: stop and ask {{OWNER}} (learn-020). The day is closed: a
    failure goes to {{OWNER}} now and into the next day's Log, never into the
    closed file.
-10. Give {{OWNER}} a short Italian summary of the day, the git outcome (commit;
+10. Give {{OWNER}} a short summary in the owner's language of the day, the git outcome (commit;
     in `push` mode also the remote head) and tomorrow's first action.
 
 ## Edge cases

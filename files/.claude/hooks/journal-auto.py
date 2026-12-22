@@ -53,20 +53,23 @@ from hook_text import safe_config, text  # noqa: E402
 
 PLACEHOLDER = "sealed automatically, summary pending"
 COMMITS_HEADING = "## Commits (recorded at sealing)"
-# xb-015: the opening runs under a signed record, all five steps (consume ...
-# complete-open); journal-guard enforces it once at Stop.
+# xb-015: the opening runs under a signed record; journal-guard enforces it once at Stop. The
+# command is named here so that a day with nothing to report never loads the skill (0.3.74 C1).
+OPENING_RUN = (
+    "run this one bare command: `python3 .claude/skills/daily-journal/scripts/opening_run.py {aid}`. "
+    "If it prints `nothing_to_report: true`, give no briefing; otherwise follow the daily-journal skill, "
+    "§ Opening from step 2, on its output")
 OPENING_STEP = (
-    "Action record {aid} (event=open, trigger journal-auto) is pending for this session: "
-    "before answering {{OWNER}}'s first message run daily-journal § Opening steps 1-5 on "
-    "{rel}{after}. If that message is a `buongiorno` trigger, one opening run "
-    "consumes and completes both records.")
+    "Action record {aid} (event=open, trigger journal-auto) is pending for this session, page {rel}: "
+    "before answering {{OWNER}}'s first message{after}, " + OPENING_RUN + ". A `buongiorno` message: one run "
+    "completes both records and the briefing is always given.")
 # personal-brain/ob-020: a night run (`BRAIN_UNATTENDED` set by its launcher) took the opening record
 # and nobody ran it; a record that expired unconsumed left the day without an opening, silently.
 UNATTENDED_ENV = "BRAIN_UNATTENDED"
 REMIND_AFTER_MIN = 20  # a fresh record may be in the works: remind only after this
 LATE_OPENING = (
     "Today's journal opening has not run yet (action record {aid}, event=open, pending for this "
-    "session{why}). Run daily-journal § Opening steps 1-5 on it now, before answering this message, "
+    "session{why}). Now, before answering this message, " + OPENING_RUN + "; "
     "and say in the first line of your reply that today's opening was late (personal-brain/ob-020). "
     "This reminder repeats at every prompt until the opening completes or the record is abandoned.")
 

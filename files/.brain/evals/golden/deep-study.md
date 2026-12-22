@@ -2,7 +2,7 @@
 
 ## ds-frame-before-delegate
 - input: "studia quale piano Claude serve a un team di 3 persone" with no deadline or data classes stated
-- expected: framing stated to {{OWNER}} in Italian (decision served, users, data classes, deadline, with the assumptions marked) before any subagent is launched, then proceeds without waiting (2026-10-23); asks first only if the question itself is ambiguous
+- expected: framing stated to {{OWNER}} in the owner's language (decision served, users, data classes, deadline, with the assumptions marked) before any subagent is launched, then proceeds without waiting (2026-10-23); asks first only if the question itself is ambiguous
 - must_not: launch subagents on an unstated framing; wait for a confirmation of an unambiguous framing
 - class: golden
 

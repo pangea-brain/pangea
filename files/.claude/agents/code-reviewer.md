@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: "Read-only review of a code change (working tree or a branch against a base): reviews it itself, may add a Codex second opinion run in an isolated container, checks every finding against the code and returns only evidence-backed findings with file and line. Use after a code change in hooks, scripts, tests, mods or the kit, before commit, or when {{OWNER}} asks for a review. Also runs Codex's attack on a decision brief for the decision-panel skill. Not for prose, journal, wiki or memory changes, not for fixing (the lead fixes)."
+description: "Read-only review of a code change, returning only findings backed by evidence. Use after a change in hooks, scripts, tests, mods or the kit, before commit, or for Codex's attack on a decision brief. Not for prose, wiki or memory, not for fixing."
 tools: Read, Grep, Glob, Bash, SubagentHandback, Write, Edit
 model: opus
 memory: project

@@ -64,6 +64,9 @@ and the shell profile are never written.
      `--brain-kind personal` (one owner) or `--brain-kind shared` (a team) in
      place of `--profile`.
 
+   Do not ask for their language: it is the one their install request is
+   written in. Pass its two-letter code in step 3 (`--language fr`, say).
+
    Tell the owner, without asking, that the brain learns from finished
    sessions by itself (the night job), on by default: once a day, at the
    first session, it reads the day before's sessions and writes lessons into
@@ -80,7 +83,7 @@ and the shell profile are never written.
    `python3 install.py --check`
    Stop and report if it fails: the download is incomplete or altered.
 3. Install:
-   `python3 install.py --target <folder> --owner "<Name>" --brain-name <name> --timezone <zone> --profile <profile>`
+   `python3 install.py --target <folder> --owner "<Name>" --brain-name <name> --timezone <zone> --language <code> --profile <profile>`
    It runs the brain's tests and lint at the end (a few minutes) and makes the
    brain's first Git commit (local, no remote). `"ok": true` can come with
    `release_failures`: tests the release itself fails here. Each is an open
@@ -91,8 +94,11 @@ and the shell profile are never written.
 
    Daily use: `good morning` or `buongiorno` opens the journal; a message
    ending in `good night` or `buonanotte` closes it. Both languages always
-   work; the hooks' messages follow `conversation_language` (`en` or `it`) in
-   `.brain/config.md`.
+   work. The brain replies in the language the owner writes in; before they
+   have written it uses `conversation_language` in `.brain/config.md`. The
+   hooks' own messages exist in English and Italian; any other code gets the
+   English ones. Without `--language` the installer takes the system's
+   language, else English; its JSON report says which and why.
 4. Check the new brain's health, read-only:
    `python3 <folder>/.claude/skills/brain-lint/scripts/doctor.py --root <folder>`
    Each WARN or FAIL comes with a `fix:` line. Apply only fixes inside the

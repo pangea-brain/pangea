@@ -5,7 +5,7 @@
    precision matters, to the `raw/` item itself.
 3. Weigh status: `canonical` > `validated` > `emergent`; flag `deprecated`,
    stale (`review_due_at` past) or inference-only claims.
-4. Answer in Italian with citations as repository paths
+4. Answer in the owner's language with citations as repository paths
    (`wiki/<page>.md`, `raw/<source>`). Separate facts, interpretation and
    inference. A fact that moves (a date, a price, a version, a status)
    carries the date of the page or source it came from. When two pages

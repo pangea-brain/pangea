@@ -3,7 +3,11 @@
 
 Usage (from the brain root, as a bare command: it is in sandbox.excludedCommands):
   brain_push.py check [--expect-head SHA]
-  brain_push.py run [--expect-head SHA] [--only PATH ...] -m "<subject>" [-m "<paragraph>" ...]
+  brain_push.py run [--expect-head SHA] [--only PATH ...] -m '<subject>' [-m '<paragraph>' ...] [--co-author NAME]
+
+Alone, on one line, in single quotes: a line break or an <address> in the command is refused by
+the permission rules (36 of 37 refused commits in the 0.3.75 eval), so the
+Co-Authored-By line is asked for with --co-author, never written in -m.
 
 run waits up to LOCK_WAIT_S (5 min) for a parallel session's push to end, so
 a caller sets its tool timeout above that (Claude Code Bash: timeout 600000).
@@ -47,6 +51,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
@@ -110,6 +115,24 @@ def same_remote(a, b):
 def under(path, only):
     """True when `only` is empty or `path` equals or lies under one of its entries."""
     return not only or any(path == o.rstrip("/") or path.startswith(o.rstrip("/") + "/") for o in only)
+
+
+def fold(path):
+    """A path without case and accent-form differences, which a Mac disk ignores and Git does not."""
+    return unicodedata.normalize("NFC", path).casefold()
+
+
+def only_paths(root, given):
+    """`--only` values as Git writes them (from the root, no `./`): `./x` or an absolute path once
+    matched nothing, and the run answered ok with nothing committed. [] means every change."""
+    out_ = []
+    for o in given:
+        if not o.strip():  # an empty variable must not mean "everything"
+            raise PushError("only: an empty path")
+        head, tail = os.path.split(o.rstrip("/") or "/")
+        full = os.path.join(os.path.realpath(head), tail) if os.path.isabs(o) else os.path.join(root, o)
+        out_.append(os.path.relpath(full, root))
+    return [] if "." in out_ else out_
 
 
 def change_set(root, only=None):
@@ -236,8 +259,16 @@ def precheck(root, cfg, expect_head=None, only=None):
     changes = change_set(root, only)
     ctx["changes"] = changes
     if only:
-        others = len(change_set(root)) - len(changes)
-        add("only", True, f"{len(changes)} paths in scope, {others} left out (other sessions' work)")
+        every = change_set(root)
+        others = len(every) - len(changes)
+        known = {*tracked, *(p for _, p in every)}
+        lost = [o for o in only if o.startswith("..") or not any(under(p, [o]) for p in known) and (
+            # `Journal/x.md` exists on a Mac disk, but Git calls it `journal/x.md`
+            any(under(fold(p), [fold(o)]) for p in known) or not (os.path.lexists(root / o)
+            # deleted and committed before: a retry after a failed push names it again
+            or git(root, "--literal-pathspecs", "log", "-1", "--format=%h", "--", o, check=False).stdout.strip()))]
+        add("only", not lost, f"no such path in the brain: {', '.join(lost)}" if lost else
+            f"{len(changes)} paths in scope, {others} left out (other sessions' work)")
     bad = forbidden_reasons(root, sorted(set(tracked) | {p for _, p in changes}))
     add("commit_set", not bad, "; ".join(bad[:10]) or f"{len(changes)} changed paths")
     tests = cfg.get("tests") if isinstance(cfg.get("tests"), dict) else {}
@@ -303,7 +334,7 @@ def _run(root, cfg, a, waited_s=0.0):
     if changes:
         if not a.message:
             return out({"ok": False, "error": "changes to commit: -m is required"}, 2)
-        git(root, "add", "-A", "--", *(a.only or ["."]))
+        git(root, "--literal-pathspecs", "add", "-A", "--", *(a.only or ["."]))
         staged = [p for p in git(root, "diff", "--cached", "--name-only", "--no-renames", "-z").stdout.split("\0") if p]
         bad = forbidden_reasons(root, staged)
         if bad or set(staged) != {p for _, p in changes}:
@@ -311,11 +342,15 @@ def _run(root, cfg, a, waited_s=0.0):
             result["problems"] = bad or ["staged set differs from the checked set (concurrent change?)"]
             return out(result, 1)
         msg = []
-        for m in a.message:
+        for m in a.message + ([f"Co-Authored-By: {a.co_author} <noreply@anthropic.com>"] if a.co_author else []):
             msg += ["-m", m]
         git(root, "commit", "-q", *msg)
         result["commit"] = git(root, "rev-parse", "--short", "HEAD").stdout.strip()
         result["committed_paths"] = len(staged)
+    same = [o for o in a.only if not any(under(p, [o]) for _, p in changes)]
+    if same or not changes:
+        result["note"] = ("" if changes else "nothing committed: ") + "no change" + (
+            f" under {', '.join(same)} (unchanged, ignored by Git, or deleted in an earlier commit)" if same else "")
     if ctx["git_mode"] == "local":
         result["ok"] = True
         return out(result, 0)
@@ -340,13 +375,21 @@ def _run(root, cfg, a, waited_s=0.0):
     return out(result, 0 if result["ok"] else 1)
 
 
+def plain_name(text: str) -> str:
+    if not text.strip() or re.search(r"[<>\r\n]", text):
+        raise argparse.ArgumentTypeError("a name only, without address or line break")
+    return text.strip()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
     r = sub.add_parser("run")
-    r.add_argument("-m", "--message", action="append", default=[])
+    r.add_argument("-m", "--message", action="append", default=[], help="one line each")
+    r.add_argument("--co-author", metavar="NAME", type=plain_name,
+                   help="Claude models: add the Co-Authored-By line, e.g. 'Claude Sonnet 5.6'")
     for p in (c, r):
         p.add_argument("--expect-head", metavar="SHA",
                        help="refuse unless HEAD starts with SHA (>= 7 chars): the HEAD this session last saw")
@@ -357,6 +400,7 @@ def main(argv=None):
     try:
         root = Path(a.root).resolve() if a.root else find_root()
         cfg = load_config(root)
+        a.only = only_paths(root, a.only)
         return {"check": cmd_check, "run": cmd_run}[a.cmd](root, cfg, a)
     except (BrainError, PushError, subprocess.TimeoutExpired) as exc:
         return out({"ok": False, "error": str(exc)}, 1)

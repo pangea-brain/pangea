@@ -1,6 +1,6 @@
 ---
 name: tasks
-description: Keep the owner's to-do list in personal/tasks.md — add, update, complete and review items with dates, from plain Italian requests. Use when the owner mentions something to do, a deadline, an appointment or a reminder ("devo…", "ricordami di…", "entro venerdì…", "cosa devo fare oggi?", "ho finito…"), and at the journal opening to list what is due. Not for job applications (career), not for calendar or email changes (disabled).
+description: Keep the owner's to-do list in personal/tasks.md. Use when the owner mentions something to do or done, a deadline, an appointment or a reminder, asks what is due, and at the journal opening. Not for job applications (career), not for calendar or email changes (disabled).
 compatibility: "Claude Code 2.1.112+"
 metadata:
   version: 1.0.0-personal

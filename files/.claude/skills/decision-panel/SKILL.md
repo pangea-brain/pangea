@@ -1,7 +1,6 @@
 ---
 name: decision-panel
-description: Put a design decision that is hard to undo through two independent attacks before it is taken - write a short brief, have it attacked by a fresh Claude agent that knows nothing of the plan and by a second opponent (a second fresh agent running a pre-mortem, or Codex where the brain has its isolated box), then write the conclusion yourself and keep both attacks in the journal.
-when_to_use: a decision that is costly or impossible to reverse - the kernel's architecture or a contract other brains depend on, a release go, a migration or data move, removing a capability, a choice the owner will build on for months. Not for routine code changes (code-reviewer), not for decisions a git revert undoes in a minute, not for the owner's personal choices (the panel attacks designs, it does not decide for people).
+description: Put a decision that is hard to undo through two independent attacks first. Use for an architecture or contract others depend on, a release go, a migration or data move, removing a capability, a choice to build on for months. Not for routine code changes (code-reviewer), what a git revert undoes, or personal choices.
 compatibility: "Claude Code subagents (built-in Plan agent)"
 metadata:
   version: 0.1.0
@@ -12,7 +11,9 @@ metadata:
 
 One brief, two opponents, one conclusion by the lead. The opponents attack;
 they do not decide and they do not rewrite. The decision stays with the lead
-and, when it is the owner's to take, with the owner.
+and, when it is the owner's to take, with the owner. The opponents are a
+fresh Claude agent that knows nothing of the plan, and a second fresh agent
+running a pre-mortem (or Codex where the brain has its isolated box).
 
 ## 1. Write the brief
 

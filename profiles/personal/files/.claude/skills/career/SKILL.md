@@ -1,6 +1,6 @@
 ---
 name: career
-description: Help the owner with work and career — track job applications in personal/career/applications.md, read a job offer and say how well it fits, adapt the CV and write cover letters (drafts only), prepare for interviews, and study the job market in another country through deep-study with cited sources. Use when the owner shares a job offer or link, asks for a CV, a letter or an interview prep, mentions an application or a reply from a company, or asks how their job works abroad ("ho trovato questa offerta", "mi aiuti con il CV?", "com'è il mio lavoro in Germania?"). Not for sending anything (the owner sends), not for legal, visa or tax answers.
+description: Help the owner with work and career. Use when the owner shares a job offer, asks for a CV, a cover letter or interview practice, mentions an application or a company's reply, or asks how their job works in another country. Drafts only. Not for sending anything (the owner sends), not for legal, visa or tax answers.
 compatibility: "Claude Code 2.1.112+"
 metadata:
   version: 1.0.0-personal
@@ -15,8 +15,10 @@ metadata:
   job sites, posting on profiles (all disabled, `AGENTS.md` § 8 and § 14);
   inventing experience, titles or results in a CV; assuming the owner's
   sector, level or target country; legal, visa, tax or contract advice.
-- **Triggers / non-triggers:** see description; a plain to-do with no job
-  in it goes to `tasks`.
+- **Triggers:** a job offer or its link; a CV, a letter or interview
+  practice; an application or a company's reply; how their job works abroad
+  (market study through `deep-study`, with cited sources).
+  **Non-triggers:** a plain to-do with no job in it (`tasks`).
 - **Mode:** main context; market studies hand off to `deep-study`.
 - **Inputs:** the owner's words, offers they paste or link, their CV.
   Max sensitivity: private (CVs hold personal data: never sent to tools
@@ -73,7 +75,7 @@ the owner's examples to use, questions to ask them; a 20-minute practice
 in chat on request.
 
 **Market abroad.** Frame the question with the owner (country, role, what
-to know), then run `deep-study`; the summary in plain Italian with the
+to know), then run `deep-study`; the summary in plain words with the
 sources, the date, and what stays uncertain. Recognition of qualifications,
 visas and taxes: point to the official body and draft the question to ask.
 

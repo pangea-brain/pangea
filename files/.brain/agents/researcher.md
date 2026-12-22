@@ -3,7 +3,7 @@ agent_id: researcher
 status: active
 version: 0.1.3
 agent_file: .claude/agents/researcher.md
-model: sonnet
+model: claude-sonnet-5-5
 agent_memory: project
 evals: .brain/evals/golden/agents.md#researcher
 created_at: 2026-09-29

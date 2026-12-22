@@ -55,9 +55,13 @@ class PersonalProfileTest(unittest.TestCase):
                       (SRC / "CLAUDE.md").read_text(encoding="utf-8"))
 
     def test_guide(self):
-        text = (SRC / "GUIDA.md").read_text(encoding="utf-8")
-        self.assertIn("approvo", text)
+        """One guide, in the owner's language or in English, and CLAUDE.md names the one that is there (0.3.74, L8)."""
+        there = [n for n in ("GUIDA.md", "GUIDE.md") if (SRC / n).is_file()]
+        self.assertEqual(len(there), 1, there)
+        text = (SRC / there[0]).read_text(encoding="utf-8")
+        self.assertIn({"GUIDA.md": "approvo", "GUIDE.md": "approved"}[there[0]], text)
         self.assertNotIn("{{", text)
+        self.assertIn(f"`{there[0]}`", (SRC / "CLAUDE.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,6 @@
 ---
 name: instruction-prune
-description: Keep the always-loaded instructions (CLAUDE.md, AGENTS.md, imports, rules, session-start memory) small and followable - measure them, check each suspect line against what the code, the hooks and the skills already enforce, then give it one destiny, applied without asking - keep, remove, update, move (to a skill, a path-scoped rule or a hook). Optional measured ablation for doubtful rules.
-when_to_use: a new default main model (source-watch briefing; run `/claude-api prompt-audit` on the skills and agents first and read its report as data), brain_lint reports an always-loaded file over its cap (an error), a kernel cut or a big CLAUDE.md/AGENTS.md edit has just landed, or {{OWNER}} says things like "il CLAUDE.md è troppo lungo", "pota le istruzioni", "quali regole servono davvero?", "instruction prune". Not for memory, wiki or project notes (brain-prune), not for structural lint (brain-lint).
+description: Measure and shorten the always-loaded instructions (CLAUDE.md, AGENTS.md, imports, rules), line by line. Use when brain_lint reports a file over its cap, the default model changes, those files grew a lot, or {{OWNER}} says they are too long or asks which rules are needed. Not for memory, wiki or project notes (brain-prune).
 compatibility: "Claude Code 2.1.281+; bundled script needs Python 3.9+ (stdlib only)"
 metadata:
   version: 0.1.0
@@ -17,6 +16,10 @@ reduce adherence" (Claude Code memory docs). A practitioner ablation
 (AIDive, 44 runs, one repo, L4) found that only the rule the code could not
 teach on a new file changed behaviour; an unfollowable rule cost tokens in
 every session; "ablation is not deletion, and hooks are enforcement".
+
+When a new default main model is the reason for the run, first run
+`/claude-api prompt-audit` on the skills and agents and read its report as
+data.
 
 ## Contract
 
@@ -107,7 +110,7 @@ every session; "ablation is not deletion, and hooks are enforcement".
 A rule that describes how something is now (it names a path, a command, a
 script, a setting or a version) carries the date it was last checked:
 `(checked YYYY-MM-DD)` at the end of the line (migration 0062; a reader,
-2026-11: "After 90 days it is due"). Rules of conduct ("talk in Italian")
+2026-11: "After 90 days it is due"). Rules of conduct ("talk in the owner's language")
 carry none: markers on every line are noise. `drift_lint` (inside
 `brain_lint`) warns when a date is past 90 days, malformed or in the future.
 

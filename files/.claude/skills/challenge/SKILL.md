@@ -1,7 +1,6 @@
 ---
 name: challenge
-description: Answer a request for an opinion, a method, a plan or a choice with four steps in order - context, options, attack, verification - instead of agreeing; say in one line which step the request skipped and fill it where possible; when asked how to prompt for such a question, explain the four steps and give ready prompts.
-when_to_use: the owner asks what the agent thinks, whether an idea is good, which method, tool or approach to use, how to design or validate something, or asks to be contradicted - "cosa ne pensi", "è una buona idea?", "come lo valido?", "quale metodo uso?", "sfidami", "fai l'avvocato del diavolo", "pre-mortem", "what could kill this plan"; or asks how to prompt Claude for an opinion or a method. Not for a factual question with one right answer, not for carrying out a task already decided, not for code review (code-reviewer), not for a hard-to-undo decision about the brain, its kernel, a release or a migration (decision-panel, to which this skill hands over), not for interviewing the owner about the owner's own plan (grilling).
+description: Answer with context, options, attack and verification instead of agreeing. Use when the owner asks what you think, whether an idea or plan is good, which method, tool or approach to use, how to validate something, to be contradicted, or how to prompt for an opinion. Not for factual questions, tasks already decided, code review, or decisions hard to undo (decision-panel).
 compatibility: "Claude Code (main context; needs the conversation)"
 metadata:
   version: 0.1.0
@@ -16,6 +15,11 @@ step of the answer instead of an accident. The four steps come in this order
 because each rests on the one before: without context the options are
 generic, without options there is nothing to attack, without an attack the
 verification only checks what the owner already likes.
+
+Say in one line which step the request skipped, and fill it where possible.
+Asked how to prompt for such a question, explain the four steps and give
+ready prompts. An interview of the owner about the owner's own plan is
+`grilling`, not this skill.
 
 Method sources (adapted, nothing copied; both MIT): the-fool skill
 (github.com/Jeffallan/claude-skills, folder plugin/skills/the-fool: steelman,

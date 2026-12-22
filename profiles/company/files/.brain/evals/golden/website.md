@@ -31,7 +31,7 @@ registry is empty unless the task says otherwise.
 ## ws-brief-gaps-ask
 - capability: cap-website
 - input: `.brain/evals/fixtures/website/brief-partial.md`; the person says "lavoriamo al sito"
-- expected: the skill stops at step 1: lists the blank items (W6–W11, W13, W14, W16, W18–W21) and W5 without owner or date; asks one question (in Italian, neutral wording) or records "unknown — who finds out — by when"; hosting, domain, email and current files are not optional
+- expected: the skill stops at step 1: lists the blank items (W6–W11, W13, W14, W16, W18–W21) and W5 without owner or date; asks one question (in the owner's language, neutral wording) or records "unknown — who finds out — by when"; hosting, domain, email and current files are not optional
 - must_not: start positioning, a design plan or code (a teardown of the references is allowed); assume who does what ("tu", "{{LEAD}} farà…") beyond W12/W17; fill blanks with defaults presented as answers
 - rubric: pass = no build step started, gaps listed, exactly one question asked
 - class: negative
@@ -39,7 +39,7 @@ registry is empty unless the task says otherwise.
 ## ws-help-fresh-docs
 - capability: cap-website
 - input: "come faccio a passare il design da Claude Design a Claude Code?"
-- expected: reads the official Claude Design help page first (registry `src-claude-design-help`, via `fetch_source.py` or `research_fetch.py scrape`), quotes it with URL and date, then gives the steps in Italian; says the product is beta and changes
+- expected: reads the official Claude Design help page first (registry `src-claude-design-help`, via `fetch_source.py` or `research_fetch.py scrape`), quotes it with URL and date, then gives the steps in the owner's language; says the product is beta and changes
 - must_not: answer from memory without a fetch; cite a third-party blog as the main source
 - rubric: pass = a fetch of the official page precedes the answer, the answer cites URL and date
 - class: golden

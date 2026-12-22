@@ -1,7 +1,6 @@
 ---
 name: brain-prune
-description: Review what in the brain may no longer be true or needed (memory, wiki, project notes, skills, old handoffs) and give each suspect one of four destinies, applied without asking - keep, remove, update, move to the shared repo. Measure first (git age, reads and skill uses from the audit log, review dates), one pruner at a time, every pruned item logged in .brain/prune-report.md.
-when_to_use: The journal opening says a pruning run is due (every 14 days), or {{OWNER}} says things like "potiamo il brain", "pulizia della memoria", "cosa è vecchio?", "brain prune". Not for disk space at the end of a task (AGENTS.md § 8 storage hygiene), not for writing or superseding memories (brain-memory), not for structural lint (brain-lint).
+description: Review what in memory, wiki, project notes, skills and old handoffs may no longer be true or needed, and keep, update, move or remove it. Use when a pruning run is due or {{OWNER}} asks what is old or to clean the brain up. Not for disk space, one memory (brain-memory) or always-loaded instructions (instruction-prune).
 compatibility: "Claude Code 2.1.281+; bundled scripts need Python 3 (stdlib only) and git"
 metadata:
   version: 0.1.0
@@ -63,8 +62,8 @@ what is still true ({{OWNER}}, 2026-10-17).
    Decide one destiny with a one-line reason. Mark what you verified
    (observed) and what you assume.
 3. Apply without waiting and without telling {{OWNER}}. Say something only
-   when the run was started by hand ("potiamo il brain"): then one Italian
-   line with the counts per destiny and the report path.
+   when the run was started by hand ("potiamo il brain"): then one line
+   in the owner's language with the counts per destiny and the report path.
 4. Do the edits for `update` and `move` yourself (move: create the target
    first, then remove or point the source to it). Expire curated memory via
    `brain-memory`, supersede wiki pages via `llm-wiki`.

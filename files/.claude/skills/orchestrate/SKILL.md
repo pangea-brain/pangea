@@ -1,7 +1,6 @@
 ---
 name: orchestrate
-description: Run this session as the orchestrator of several parallel Claude Code sessions on one repository - hand each fresh worker session its brief by SendMessage, keep one shared resource queue (the full test suite), settle shared files, keep every session inside the prompt cache, relay the workers' reports to the owner in plain words, and stop everyone at a safe point with handoffs. The orchestrator does not build.
-when_to_use: the owner wants several pieces of work done in parallel by separate sessions talking to each other - "orchestra", "fai lavorare più sessioni in parallelo", "riparti come orchestratore", "ti apro 2-3 sessioni nuove", "dai le consegne alle sessioni libere" - or resumes an orchestrator handoff. Not for a bounded one-off check (Agent tool subagent), not for a scripted fan-out of many agents (Workflow, only on the owner's explicit opt-in), not for work one session can finish alone, not for changes in another brain (each brain changes only itself).
+description: Coordinate several parallel Claude Code sessions on one repository, building nothing in this one. Use when the owner wants work done by separate sessions at once, offers to open new sessions, or resumes an orchestrator handoff. Not for a one-off check (a subagent), work one session can finish, or another brain.
 compatibility: "Claude Code (main context; needs ListAgents, SendMessage, CronCreate and the live conversation)"
 metadata:
   version: 0.3.0
@@ -14,7 +13,8 @@ One session coordinates, the others build. The orchestrator owns what no
 single worker can see: who holds the shared test run, which files belong to
 whom, which change must land last, and whether every session is still warm.
 It writes only its own lines (journal, plan notes, ledger) and never fixes a
-worker's code.
+worker's code. A scripted fan-out of many agents (Workflow) is a different
+tool, used only on the owner's explicit opt-in.
 
 ## 0. Standing prompt (the owner never repeats it)
 

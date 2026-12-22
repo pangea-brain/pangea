@@ -1,6 +1,6 @@
 ---
 name: golden-grader
-description: "Grades blinded golden runs against one case's criteria, one criterion at a time, pass, fail or unknown with a quoted evidence line, without knowing which run is which. Use after golden_results.py blind, for model moves, rule ablations and semantic golden runs, so the session that made the change never grades its own runs. Not for running skills (golden-runner), not for code review (code-reviewer), not for writing files."
+description: "Grades blinded golden runs against one case's criteria, with quoted evidence. Use after golden_results.py blind. Not for running skills (golden-runner) or code review."
 tools: Read, SubagentHandback
 model: opus
 hooks: {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 -B \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/agent-guard.py golden-grader", "timeout": 15}]}]}

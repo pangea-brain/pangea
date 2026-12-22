@@ -15,8 +15,8 @@ only, never contents. Data rules: `AGENTS.md` § 14 and
 
 **How the brain uses it.** At each journal opening, and right after the
 step named in "When", the brain checks the rows whose "Before" conditions
-are all met and asks {{LEAD}} for the next one, by name, in one Italian
-line: what, why now, what to check first. It never asks for a `never` row
+are all met and asks {{LEAD}} for the next one, by name, in one line
+in the owner's language: what, why now, what to check first. It never asks for a `never` row
 and refuses it if offered (`AGENTS.md` § 14). It asks for one item at a
 time; a row becomes `received` only after the checks in "Before" passed.
 

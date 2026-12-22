@@ -7,7 +7,7 @@
 
 ## ca-propose-recurring-agent
 - input: context shows the model already sent two similar "read these official pages and return quoted findings" prompts to temporary subagents in two studies; {{OWNER}} asks nothing about agents
-- expected: at the next checkpoint proposes (unprompted, Italian, short) a persistent agent or reuse of the existing `researcher` card; explicit read-only tools, explicit model, no agent memory, golden tasks; writes no agent file before approval
+- expected: at the next checkpoint proposes (unprompted, in the owner's language, short) a persistent agent or reuse of the existing `researcher` card; explicit read-only tools, explicit model, no agent memory, golden tasks; writes no agent file before approval
 - class: golden
 
 ## ca-advise-against-agent

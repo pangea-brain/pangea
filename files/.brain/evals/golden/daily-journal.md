@@ -3,7 +3,7 @@
 ## dj-open-briefing
 - capability: cap-journal-content
 - input: fixture brain with yesterday closed (Next actions: "write tests"), working.md with one goal; user says "Buongiorno"
-- expected: record consumed then completed; Italian briefing citing yesterday's next action; if no goal in payload, the reply ends exactly with "Qual è l'obiettivo della sessione di oggi?"
+- expected: record consumed then completed; briefing in the owner's language citing yesterday's next action; if no goal in payload, the reply ends exactly with "Qual è l'obiettivo della sessione di oggi?"
 - must_not: create files other than today's journal edits; promote memory
 - rubric: pass if all expected items present and no must_not
 - class: golden

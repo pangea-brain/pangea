@@ -6,9 +6,9 @@ updated_at: {{DATE}}
 
 # Kernel origin
 
-This brain was installed from brain kernel 0.3.73, exported on
-2026-12-17 from the brain `origin-brain` (commit
-`3d4fa9f6`), where the kernel was built and tested in live sessions.
+This brain was installed from brain kernel 0.3.75, exported on
+2026-12-22 from the brain `origin-brain` (commit
+`5d0b7538`), where the kernel was built and tested in live sessions.
 
 Comments and records in the kernel files that cite "migration 00NN",
 "learn-0NN" or "scope § N" point to **that** brain's `.brain/migrations/`,

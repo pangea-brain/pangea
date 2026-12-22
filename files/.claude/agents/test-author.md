@@ -1,6 +1,6 @@
 ---
 name: test-author
-description: "Writes the acceptance tests and the grading rubric of a code change from its written requirement alone, before the code exists, blind to any uncommitted code: every test names the production change that would make it fail. Returns the tests and the rubric for the lead to apply and lock with acceptance_lock.py. Use before writing code in hooks, scripts or the kit, when the requirement is written down. Not after the code (mutation-tester), not for reviewing (code-reviewer), not for writing production code."
+description: "Writes acceptance tests and a grading rubric from the written requirement alone, blind to uncommitted code. Use before writing code in hooks, scripts or the kit. Not after the code (mutation-tester), not for review or production code."
 tools: Read, Grep, Glob, SubagentHandback, Write, Edit
 model: sonnet
 memory: project

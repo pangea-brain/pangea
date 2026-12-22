@@ -231,11 +231,11 @@ class DigestPromptSurvivorTests(unittest.TestCase):
         f.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
         return obs.digest([f], 100000)
 
-    def test_prompt_is_cut_at_200_characters(self):
+    def test_prompt_is_kept_whole(self):  # was cut at 200 characters until save at once (S6, 0088)
         text = "".join(chr(ord("a") + i % 26) for i in range(250))
         out = self.digest_of([{"at": "2026-12-04T10:00:00+01:00", "kind": "prompt", "text": text}])
         line = next(l for l in out.splitlines() if l.startswith("- prompt: "))
-        self.assertEqual(line, "- prompt: " + text[:200])
+        self.assertEqual(line, "- prompt: " + text)
 
     def test_prompt_with_empty_text_is_skipped(self):
         out = self.digest_of([{"at": "2026-12-04T10:00:00+01:00", "kind": "prompt", "text": ""},

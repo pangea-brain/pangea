@@ -1,7 +1,6 @@
 ---
 name: capability-assessment
-description: Decide how a brain capability should execute — main-context instructions, skill, forked skill, temporary subagent, persistent custom agent, dynamic workflow, Agent Team, classic hook, Claude Mod, MCP/integration, existing software, or a human/hybrid process — and record the decision in .brain/capability-map.md. Also proposes persistent agents unprompted when a delegation recurs. Use when a new capability, agent, automation or integration is proposed.
-when_to_use: {{OWNER}} says things like "dovrebbe essere un agente?", "come automatizziamo X?", "serve un agente per…", proposing a skill/agent/team/routine/integration, reviewing an unassessed capability; or the model notices it is delegating the same kind of task a second time (AGENTS.md § 11). Not for executing the capability.
+description: Decide how a brain capability should run (skill, agent, hook, integration, software or a person) and record it. Use when a new skill, agent, automation or integration is proposed, when {{OWNER}} asks how to automate something, or when you delegate the same kind of task a second time. Not for running the capability.
 compatibility: "Claude Code 2.1.283+"
 metadata:
   version: 0.2.1
@@ -21,7 +20,7 @@ metadata:
   verified here.
 - **Inputs:** capability description, scope, risk profile, data classes,
   frequency, existing systems. Max sensitivity: internal (descriptions, not data).
-- **Outputs:** a proposal (Italian) + a draft row/section for
+- **Outputs:** a proposal (in the owner's language) + a draft row/section for
   `.brain/capability-map.md`; for an agent, a draft card
   (`.brain/agents/<name>.md`), a draft definition (`.claude/agents/<name>.md`)
   and golden tasks (`.brain/evals/golden/agents.md`).
@@ -83,7 +82,7 @@ metadata:
    (`.brain/contracts/eval-contract.md`; agents: golden tasks in
    `.brain/evals/golden/agents.md`, run by `golden-runner` or the lead).
 9. **Present** the recommendation and the alternatives rejected, with
-   reasons, in Italian; record the decision (status
+   reasons, in the owner's language; record the decision (status
    `assessed`/`designed`/`rejected`) and write agent files only after {{OWNER}}
    agrees. Run `brain_lint`; log the change in the journal.
 
@@ -92,7 +91,7 @@ metadata:
 When step 5 fires during other work (the model is about to delegate the
 same kind of task again), finish the current task first, then create the
 agent (no approval inside the repository, see Approval gates) and tell
-{{OWNER}} in one short Italian paragraph at the next checkpoint: what it does,
+{{OWNER}} in one short paragraph in the owner's language at the next checkpoint: what it does,
 tools, model, what it replaces.
 
 ## Skill nudges and retirement

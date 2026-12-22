@@ -75,7 +75,7 @@ class TestAutonomousRollover(unittest.TestCase):
         self.assertEqual([(r["event"], r["trigger_kind"], r["session_id"]) for r in recs],
                          [("open", "journal-auto", "sess-A")])
         self.assertIn(recs[0]["action_id"], ctx(out))
-        self.assertIn("Opening steps 1-5", ctx(out))
+        self.assertIn("opening_run.py", ctx(out))
         self.assertIn("recovery close", ctx(out))
         self.assertNotIn("Buongiorno", out.get("systemMessage", ""))
         code, out, _ = self.b.prompt("e poi?", now=T_NEXT)
@@ -276,7 +276,7 @@ class TestJournalAuto(unittest.TestCase):
         self.assertEqual((rec["event"], rec["trigger_kind"], rec["session_id"], rec["status"],
                           rec["journal_state_before"]), ("open", "journal-auto", "sess-A", "pending", "absent"))
         self.assertIn(rec["action_id"], ctx(out))
-        self.assertIn("Opening steps 1-5", ctx(out))
+        self.assertIn("opening_run.py", ctx(out))
         self.assertNotIn("No action record", ctx(out))
         rc, st = self.b.state("status", now=T_NEXT)
         self.assertEqual([r["action_id"] for r in st["records"]], [rec["action_id"]], "validates")
@@ -525,7 +525,7 @@ class TestSkippedOpening(unittest.TestCase):
         recs = self.b.records()
         self.assertEqual([(r["session_id"], r["status"]) for r in recs], [("sess-B", "pending")])
         self.assertIn(recs[0]["action_id"], ctx(out))
-        self.assertIn("Opening steps 1-5", ctx(out))
+        self.assertIn("opening_run.py", ctx(out))
 
     def test_live_record_of_another_session_gives_no_second_one(self):
         self.session("sess-A", T_NEXT)

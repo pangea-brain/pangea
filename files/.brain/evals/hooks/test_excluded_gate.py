@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -161,6 +162,26 @@ class R1BareFormFromRoot(Base):
                     self.denied(bare(name) + tail)
             with self.subTest(name=name, head="cd"):
                 self.denied(f"cd projects/x && {bare(name)}")
+
+    def test_the_commit_command_the_instructions_give_is_allowed(self):
+        """The first text for --co-author used double quotes, which this guard refuses (2026-12-22)."""
+        found = {}
+        for rel in ("AGENTS.md", ".claude/skills/daily-journal/SKILL.md",
+                    "projects/brain-system/init-prompt-v0/kernel/overrides/AGENTS.md.tmpl"):
+            text = (SRC / rel).read_text(encoding="utf-8") if (SRC / rel).is_file() else ""
+            for given in re.findall(r"run (--only[^`]*--co-author[^`]*)`", text):
+                found[rel] = found.get(rel, 0) + 1
+                args = given.replace("<path> ...", "journal/x.md").replace("<path>", "journal/x.md")
+                with self.subTest(file=rel, given=given):
+                    self.not_denied(f"python3 {SCRIPTS['brain_push']} run " + re.sub(r"<([^>]*)>", r"\1", args))
+            if rel in found:  # each text also names what the guard refuses
+                self.assertIn("accented letter", text, rel)
+        self.assertIn(".claude/skills/daily-journal/SKILL.md", found)
+        self.assertTrue([r for r in found if "AGENTS.md" in r], "neither AGENTS.md nor its template gives the command")
+
+    def test_a_refused_accent_says_why(self):
+        self.assertIn("accented letter", self.denied(
+            f"python3 {SCRIPTS['brain_push']} run --only journal/x.md -m 'perché' --co-author 'Claude'"))
 
     def test_quoted_operators_in_arguments_allowed(self):
         self.not_denied(f"python3 {SCRIPTS['brain_move']} --note 'a; b | c'")  # round 8: single quotes

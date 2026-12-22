@@ -25,7 +25,7 @@ generated_at: <ISO 8601 with offset>
 
 ## Per {{OWNER}}
 
-<added at the local review, in Italian: at most 5 lines, only the items that
+<added at the local review, in the owner's language: at most 5 lines, only the items that
 need a decision, or "Niente da decidere".>
 
 ## Summary

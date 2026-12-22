@@ -2,7 +2,7 @@
 """Install the brain kernel into a folder (deterministic, no network).
 
 Usage: install.py --target DIR --owner NAME --brain-name NAME
-                  [--owner-id ID] [--timezone TZ] [--language en|it] [--permission-mode MODE]
+                  [--owner-id ID] [--timezone TZ] [--language CODE] [--permission-mode MODE]
                   (--profile company|personal | --brain-kind personal|shared)
                   [--lead NAME] [--prefill FILE] [--no-verify] [--check]
 
@@ -382,6 +382,17 @@ def is_seed(rel: str) -> bool:
     return any(rel == s or (s.endswith("/") and rel.startswith(s)) for s in SEED)
 
 
+GUIDES = {"it": "GUIDA.md"}  # the owner's guide by language; every other code reads GUIDE.md
+
+
+def load_language():
+    """language.py beside this file; loaded by path, because the updater loads this module from anywhere."""
+    spec = importlib.util.spec_from_file_location("pangea_language", HERE / "language.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def render(values: dict, profile: str | None = None) -> tuple[dict, list]:
     """Every file the kernel writes for these placeholder values and profile, as
     {relative path: bytes}, plus the list of profile steps applied. Pure: the
@@ -392,6 +403,12 @@ def render(values: dict, profile: str | None = None) -> tuple[dict, list]:
         layer.update({p.relative_to(pdir / "files").as_posix(): p
                       for p in (pdir / "files").rglob("*") if p.is_file()})
     layer = {k: v for k, v in layer.items() if not junk(k)}
+    # L8: one guide, in the owner's language. A lock from before 0.3.74 names no language: its guide is GUIDA.md.
+    guide = GUIDES.get(values.get("{{LANGUAGE}}", "it"), "GUIDE.md")
+    if guide in layer:
+        for other in {"GUIDE.md", *GUIDES.values()} - {guide}:
+            layer.pop(other, None)
+    values = {**values, "{{GUIDE}}": guide if guide in layer else "GUIDA.md"}
     out = {}
     for rel, p in sorted(layer.items()):
         if p.suffix in TEXT_SUFFIXES:
@@ -489,7 +506,7 @@ def resume_values(target: Path, values: dict, profile: str | None) -> dict | Non
         return None
     if not ok:
         return None
-    return {**values, **{k: old[k] for k in ("{{DATE}}", "{{PYTHON}}") if isinstance(old.get(k), str)}}
+    return {**values, **{k: old[k] for k in ("{{DATE}}", "{{PYTHON}}", "{{LANGUAGE}}") if isinstance(old.get(k), str)}}
 
 
 def same_bytes(path: Path, data: bytes) -> bool:
@@ -564,8 +581,9 @@ def main() -> int:
     ap.add_argument("--owner-id", help="lowercase actor id (default: owner lowercased)")
     ap.add_argument("--brain-name", help="required unless --check")
     ap.add_argument("--timezone", default="Europe/Rome")
-    ap.add_argument("--language", choices=("en", "it"), default="en",
-                    help="the language the brain talks to its owner in (conversation_language; default en)")
+    ap.add_argument("--language", metavar="CODE",
+                    help="two-letter code of the language the owner writes in (conversation_language); "
+                         "default: the system locale's, else en")
     ap.add_argument("--permission-mode", default="not stated", help="the owner's session permission mode")
     ap.add_argument("--brain-kind", choices=("personal", "shared"),
                     help="personal (one person) or shared (a team or project); required without --profile")
@@ -605,6 +623,10 @@ def main() -> int:
         cm = pdir / "config.merge.json"
         a.brain_kind = (json.loads(cm.read_text(encoding="utf-8")).get("brain_kind", "shared")
                         if cm.is_file() else "shared")
+    try:
+        lang, lang_rule = load_language().detect(flag=a.language)
+    except ValueError as exc:
+        ap.error(f"--language: {exc}")
     prefill = Path(a.prefill).expanduser().resolve() if a.prefill else None
     if prefill and not prefill.is_file():
         ap.error(f"--prefill file not found: {prefill}")
@@ -617,6 +639,7 @@ def main() -> int:
         "{{OWNER_ID}}": a.owner_id or re.sub(r"[^a-z0-9-]", "-", a.owner.lower()),
         "{{BRAIN_NAME}}": a.brain_name,
         "{{TIMEZONE}}": a.timezone,
+        "{{LANGUAGE}}": lang,
         "{{DATE}}": today,
         "{{KERNEL_VERSION}}": version(),
         "{{PYTHON}}": f"{platform.python_version()} ({sys.executable})",
@@ -624,8 +647,11 @@ def main() -> int:
     resumable = resume_values(target, values, a.profile)
     if resumable:
         values = resumable
+        if a.language is None and values["{{LANGUAGE}}"] != lang:
+            lang, lang_rule = values["{{LANGUAGE}}"], "first run"
+        values["{{LANGUAGE}}"] = lang
     files, applied = render(values, pdir.name if pdir is not None else None)
-    planned = {**files, ".brain/config.md": with_language(files[".brain/config.md"], a.language)}
+    planned = {**files, ".brain/config.md": with_language(files[".brain/config.md"], lang)}
     if prefill:
         planned[".brain/scope-prefill.md"] = prefill.read_text(encoding="utf-8").encode("utf-8")
     there = [rel for rel in sorted(planned) if (target / rel).exists() or (target / rel).is_symlink()]
@@ -728,7 +754,7 @@ schema_version: 1
 | Brain / owner | {a.brain_name} / {a.owner} (`{values['{{OWNER_ID}}']}`), {a.brain_kind} |
 | Permission mode | {a.permission_mode} (declared; gates are deny rules plus a turn-scoped approval grant) |
 | Timezone | {a.timezone} |
-| Conversation language | {a.language} |
+| Conversation language | {lang} (from: {lang_rule}) |
 | Memory | written directly with origin labels (memory-policy § 9.2) |
 | Claude Code | {cc} |
 | Python | {values['{{PYTHON}}']} |
@@ -795,6 +821,7 @@ Filled by the model in the first session, with evidence:
     extra = {"release_failures": failing, "review": review} if failing else {}
     resumed = {"resumed": True, "already_there": len(there)} if resumable else {}
     print(json.dumps({"ok": ok, "target": str(target), "kernel": values["{{KERNEL_VERSION}}"],
+                      "language": {"code": lang, "from": lang_rule},
                       "files": len(sources), **resumed, "profile": a.profile, "applied": applied, "git": git,
                       "local_state": local_state, **fix, **extra, "claude_code": cc,
                       "location": icloud_hint(target), "compute": compute, **results}, indent=1, ensure_ascii=False))

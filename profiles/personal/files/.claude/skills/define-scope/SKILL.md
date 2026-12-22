@@ -1,6 +1,6 @@
 ---
 name: define-scope
-description: First-session guided setup for a personal brain — nine short phases, each building one piece (who the owner is, what the brain is for, topics, active work, data, tools, what runs alone, a tour), each written, shown in a few lines and confirmed before the next. Plain Italian, open questions stay open, clicks only for closed choices. Use when .brain/scope.md is not approved, at the first session after install, or when the owner says their needs changed ("voglio usarlo anche per…", "rifacciamo l'intervista").
+description: Guided setup of a personal brain in nine short phases, each written, shown and confirmed before the next. Use when .brain/scope.md is not approved, at the first session after install, or when the owner says their needs changed. Not for a single new request.
 disable-model-invocation: true
 argument-hint: "[phase to resume from, if any]"
 compatibility: "Claude Code 2.1.112+ (AskUserQuestion for closed choices; numbered options in text elsewhere)"
@@ -27,7 +27,8 @@ record it as "default (model)".
   CLAUDE.md personal profile has the model read this file and follow it,
   since the skill is not model-invocable); {{OWNER}} says the needs changed.
   **Non-triggers:** a single new request (a skill nudge, not a new scope).
-- **Mode:** main context; Italian, plain words; files in English.
+- **Mode:** main context; plain words in the owner's language (the Italian phrases
+  below are samples: say them in that language); files in English.
 - **Inputs:** the answers; `.brain/scope-prefill.md` if present (what
   {{LEAD}} declared at install) and what the session can read (the folder
   name, a connected tool): **proposals, never facts until {{OWNER}}

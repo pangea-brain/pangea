@@ -25,7 +25,7 @@ question and its context, never the legal answer.
 and the work needed to reach them, from the scope interview. It assumes no
 roles: who does or approves a piece of work is recorded only when the
 people said so. The model proposes rows; the people confirm them. Progress
-is reported in Italian, in plain words, as something to see or use.
+is reported in the owner's language, in plain words, as something to see or use.
 
 **Website.** Publishing or deploying the site is an action (§ 8: disabled);
 a person does it by hand. Every health or benefit statement on the site is a

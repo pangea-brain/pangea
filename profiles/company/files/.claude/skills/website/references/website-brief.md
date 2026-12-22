@@ -4,10 +4,10 @@ Filled at the scope interview when the website is part of the work
 (define-scope, website block), saved as `projects/website/brief.md`. Every
 item gets an answer or "unknown — who finds out — by when". The website
 work is ready to start (work register § Start-readiness) only when every
-item has an answer; teardowns of the references may run before. Questions are asked in Italian, one
+item has an answer; teardowns of the references may run before. Questions are asked in the owner's language, one
 at a time, neutrally (no assumption about who does what).
 
-| # | Item | Question (Italian) |
+| # | Item | Question (wording to translate) |
 |---|---|---|
 | W1 | Goal | Cosa deve fare chi visita il sito (contattarvi, capire il servizio, prenotare, altro)? |
 | W2 | Audiences | A chi si rivolge, in ordine di importanza? Percorsi diversi per professionisti e privati? |

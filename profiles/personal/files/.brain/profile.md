@@ -46,3 +46,9 @@ profile, booking, or paying stays disabled (§ 8): the brain drafts, {{OWNER}}
 sends. Salary, visa, tax or contract figures come from cited official or
 primary sources with their date; legal and immigration questions get a
 draft question for a qualified person, never a legal answer.
+
+## Old Mac
+
+On macOS 12 the brain runs on Claude Code 2.1.112, the last version that
+starts there, with auto-updates off (`{{GUIDE}}`). Never suggest updating
+Claude Code or macOS there; raise it as an outbox item.

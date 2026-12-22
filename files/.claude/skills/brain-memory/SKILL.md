@@ -1,7 +1,6 @@
 ---
 name: brain-memory
-description: Govern the brain's operational memory in memory/ — write memories directly with an origin label, recall, supersede or expire, consolidate, and lint. Use when {{OWNER}} states a preference/constraint to remember, asks what the brain remembers, or corrects a memory.
-when_to_use: {{OWNER}} says things like "ricordati che…", "cosa ricordi di…", "questa memoria è superata", memory lint; the memory nudge or the journal close asks for a check. Not for facts (wiki) or daily events (journal).
+description: Write, recall, correct, supersede, consolidate and lint the brain's memories in memory/. Use when {{OWNER}} states a preference or constraint to remember, asks what the brain remembers, corrects a memory or how the model works, or when the memory nudge or the journal close asks. Not for facts (wiki) or daily events (journal).
 compatibility: "Claude Code 2.1.281+; bundled scripts need Python 3 (stdlib only)"
 metadata:
   version: 0.3.0
@@ -39,6 +38,13 @@ Policy (normative): `.brain/memory-policy.md`. Language: `AGENTS.md` §3.
 ## Operations
 
 ### write
+Save in the same turn it is said (`AGENTS.md` § 10). With the `auto-file`
+hook on (`auto_file.enabled`, default on), one Write of
+`memory/insights/<id>.md` with `type`, `trust`, `scope` and the text is
+enough: the hook fills the other fields of step 4 and does steps 5-6 (the
+`MEMORY.md` line in its section, the log entry; not the cap check), and says
+what it did; read its note, do not redo them. Without the hook, do every step.
+
 1. Classify: is it a preference, pattern, constraint, decision-pointer,
    context, risk or learning? If it is a fact → wiki; an event → journal; a
    procedure → a skill/AGENTS change.

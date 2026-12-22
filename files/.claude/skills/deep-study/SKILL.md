@@ -1,7 +1,6 @@
 ---
 name: deep-study
-description: Run a deep study for {{OWNER}} — frame the question, check what the wiki already knows, split the research into independent streams run by the read-only Sonnet agents researcher and source-verifier, verify every load-bearing claim against the primary source, and write a cited study (facts, inferences, open questions, decisions for {{OWNER}}). Use for comparisons, project preparation and "what do I need to know before X".
-when_to_use: {{OWNER}} says things like "studia …", "approfondisci …", "cosa devo sapere per …", "prepara lo studio per il progetto …". Not for a single source (llm-wiki ingest), not for auditing a brain (brain-audit), not for existing software (onboard-existing-system), not for deciding (the decision is {{OWNER}}'s).
+description: Research a question across several sources, check the key claims at the primary source and write a cited study. Use when {{OWNER}} asks to study or look deeply into something, compare options, prepare a project or learn what to know before X. Not for a single source (llm-wiki), existing software (onboard-existing-system) or a quick question the wiki answers.
 compatibility: "Claude Code 2.1.281+; Agent tool with the model parameter; WebFetch/WebSearch"
 metadata:
   version: 0.2.1
@@ -49,7 +48,7 @@ metadata:
 
 ## Procedure
 
-1. **Frame** (Italian, short): the question, the decision it serves, who
+1. **Frame** (in the owner's language, short): the question, the decision it serves, who
    reads the result, the deadline, the data classes involved, what is out of
    scope. State it to {{OWNER}} and proceed; ask first only when the question
    is ambiguous (do not delegate on a guess).
@@ -107,5 +106,5 @@ metadata:
 7. **Record:** write the study, ingest load-bearing L1 sources as pointer
    records, add a journal Log entry (streams, subagent count, verified vs
    unverified claims), learning notes if the procedure misbehaved.
-8. **Brief {{OWNER}}** in Italian: the answer, what is verified, what they must
+8. **Brief {{OWNER}}** in the owner's language: the answer, what is verified, what they must
    decide, what needs a specialist.

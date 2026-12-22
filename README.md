@@ -148,8 +148,8 @@ You talk in plain words. Each request below starts one of the brain's skills.
 | Memory | `memory/` | preferences, constraints, decisions, each with its origin and a review date |
 | Journal | `journal/` | one page a day: what was done, decided and left open |
 | Skills | `.claude/skills/` | 17 procedures, plus a few more from the profile |
-| Guards | `.claude/hooks/` | 18 hooks on session start, prompts, tool calls and session end |
-| Agents | `.claude/agents/` | 6 agents, each with its own tools and limits |
+| Guards | `.claude/hooks/` | 20 hooks on session start, prompts, tool calls and session end |
+| Agents | `.claude/agents/` | 7 agents, each with its own tools and limits |
 | MCP server | `.claude/mcp/` | read-only access to wiki, memory, journal and skills for other clients |
 
 <details>
@@ -189,10 +189,15 @@ The hooks are Python, standard library only.
 - At session start they load curated memory and the owner's stated rules as labeled data,
   and open the journal.
 - On every prompt they check journal triggers and turn-scoped approvals, set the session
-  title and show news from your other brains.
+  title, show news from your other brains and remind Claude to save now what a later session
+  will need.
 - On every tool call they guard writes to governed layers and to secrets, limit what each
   agent may do and log side effects. When a command fails, they recall the memories written
   about that error; the first time a project is touched, they show its lessons.
+- When Claude writes a memory or a wiki page, they fill in the missing fields, the index line
+  and the log entry. When it reads a document of yours inside the brain, they keep a copy in
+  `raw/`, unless it holds a secret or Git ignores it.
+- When a reply says "noted" and nothing was written, they send it back once.
 - At stop and session end they take journal checkpoints, nudge memory, finish pending
   journal actions, keep transcripts past Claude Code's own cleanup and write a handoff on
   every compaction.
@@ -200,13 +205,13 @@ The hooks are Python, standard library only.
 The agents are `researcher` and `source-verifier` (read-only research and claim checks),
 `code-reviewer`, `test-author` (acceptance tests written from the requirement, before the
 code), `mutation-tester` (plants bugs to find what the tests miss) and `golden-runner`
-(runs a skill on synthetic fixtures for evaluation).
+(runs a skill on synthetic fixtures for evaluation), graded by `golden-grader`.
 
 </details>
 
 The instructions loaded in every session weigh 15 to 19 KB (about 4,000 to
 5,000 tokens). That limit is tested on every release. Each release also passes a kernel suite
-of over 4,000 tests and a fresh install before it is published, and installs again on CI.
+of about 4,000 tests and a fresh install before it is published, and installs again on CI.
 
 ## How updates arrive
 

@@ -1,7 +1,6 @@
 ---
 name: git-work
-description: Handle Git when it pushes back - a rejected push, a diverged branch, a rebase conflict, lost work after a reset, a rule that broke at an unknown commit, two sessions on one repository. Safe defaults for brains and their routines - take the others' commits with pull --rebase, never --force, and only --force-with-lease with --force-if-includes when history was rewritten on purpose.
-when_to_use: a push is rejected ("non-fast-forward", "fetch first", diverged), brain_push.py fails at the push, a rebase stops on a conflict, work seems lost, something that worked has stopped and the bad commit is unknown, or parallel sessions or routines write the same repository, or parallel work in a worktree is finished and must be merged back into main. Not for staging and committing in a brain (brain_push.py does that), not for GitHub settings or access (constraint-github-access-from-sandbox).
+description: Get out of Git trouble safely, never with --force. Use when a push is rejected or fails, a branch diverged, a rebase stops on a conflict, work seems lost, the commit that broke something is unknown, several sessions write one repository, or a worktree must be merged into main. Not for ordinary commits (brain_push.py) or GitHub access.
 compatibility: "Git 2.30+ (--force-if-includes); Claude Code worktrees (2.1.330 checked); scripts/worktree_finish.py (Python 3, stdlib)"
 metadata:
   version: 0.2.0

@@ -1,7 +1,6 @@
 ---
 name: voice
-description: Learn how the owner writes, from text they wrote themselves (sent emails, posts, pasted text, drafts they corrected), and keep one rule file per channel that later drafts read. Rules come only from what three items or more do, each with its count; the owner's corrections win over the material.
-when_to_use: The owner asks the brain to learn their voice or style, hands over emails or posts for it, accepts the one-time offer, or a draft in their name is about to be written and a voice file exists. Not for writing the draft itself, not for editing someone else's text.
+description: Learn how the owner writes from text they wrote, and keep one rule file per channel for later drafts. Use when the owner asks to learn their voice or style, hands over emails or posts for it, accepts the one-time offer, or a draft in their name is about to be written and a voice file exists. Not for editing someone else's text.
 compatibility: "Claude Code 2.1.281+; a mail connector or a LinkedIn export is optional (pasted text works)"
 metadata:
   version: 0.1.0

@@ -32,7 +32,8 @@ from test_excluded_gate import REPO, SCRIPTS, Base, bare  # noqa: E402
 
 BP = SCRIPTS["brain_push"]
 GATED = ("run the gated command alone, with plain words; quote text in single quotes; "
-         "an apostrophe cannot be written there: rephrase the text without it")  # round 9 V5
+         "an apostrophe, accented letter or other non-ASCII sign cannot be written there: "
+         "rephrase the text without it")  # round 9 V5; accents named 2026-12-22
 HEREDOC_COMMIT_PUSH = ('git commit -m "$(cat <<\'EOF\'\nfix: a thing (scope)\n\n'
                        'Co-Authored-By: Someone <someone@example.org>\nEOF\n)" && git push')
 

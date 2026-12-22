@@ -1,6 +1,6 @@
 ---
 name: golden-runner
-description: "Runs one skill of a brain on synthetic fixtures exactly as a fresh model would, blind to the expected results, and reports what it produced plus every ambiguity it hit. Use for semantic golden runs of skills (e.g. after a kernel change). Not for grading (the lead grades against the golden file), not for real data."
+description: "Runs one skill on synthetic fixtures, blind to the expected results, and reports what it produced. Use for semantic golden runs. Not for grading (golden-grader), not for real data."
 tools: Read, Grep, Glob, Bash, SubagentHandback
 model: sonnet
 hooks: {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 -B \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/agent-guard.py golden-runner", "timeout": 15}]}]}

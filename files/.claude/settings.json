@@ -34,6 +34,7 @@
       "Read(~/.ssh/**)",
       "Edit(./.brain/runtime.nosync/actions/**)",
       "Read(./.brain/runtime.nosync/transcripts/**)",
+      "Read(./.brain/runtime.nosync/transcripts-index/**)",
       "Edit(~/.claude/commands/**)",
       "Edit(~/.claude/agents/**)",
       "Read(~/.claude/projects/**)",
@@ -153,6 +154,11 @@
             "type": "command",
             "command": "[ -f \"$CLAUDE_PROJECT_DIR/.claude/hooks/capture.py\" ] && python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/capture.py\" || true",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.claude/hooks/save-check.py\" ] && python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/save-check.py\" || true",
+            "timeout": 5
           }
         ]
       }
@@ -221,6 +227,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Read|Write|Edit|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.claude/hooks/auto-file.py\" ] && python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/auto-file.py\" || true",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "Stop": [
@@ -240,6 +256,11 @@
             "type": "command",
             "command": "[ -f \"$CLAUDE_PROJECT_DIR/.claude/hooks/journal-checkpoint.py\" ] && python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/journal-checkpoint.py\" || true",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.claude/hooks/save-check.py\" ] && python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/save-check.py\" || true",
+            "timeout": 10
           },
           {
             "type": "command",
@@ -359,6 +380,8 @@
         "./.brain/system-registry.md",
         "./.brain/contracts",
         "./.brain/migrations",
+        "./.brain/runtime.nosync/transcripts",
+        "./.brain/runtime.nosync/transcripts-index",
         "./memory/MEMORY.md",
         "./memory/insights",
         "./memory/log.md",
@@ -392,6 +415,7 @@
       "python3 .claude/skills/brain-lint/scripts/brain_move.py *",
       "python3 .claude/skills/brain-lint/scripts/reorganise.py *",
       "python3 .claude/hooks/_lib/git_sync.py now",
+      "python3 .claude/skills/daily-journal/scripts/opening_run.py *",
       "python3 .claude/skills/deep-study/scripts/research_fetch.py *",
       "gh repo view *"
     ]

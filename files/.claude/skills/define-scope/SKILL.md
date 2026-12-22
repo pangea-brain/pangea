@@ -23,7 +23,7 @@ record it as "default (model)".
   values (only type, location, classification); creating agents, routines or
   integrations (they go to the capability map as candidates); inferring the
   risk level from the project name.
-- **Mode:** main context; conversation in Italian; files in English.
+- **Mode:** main context; conversation in the owner's language; files in English.
 - **Outputs:** `.brain/scope.md` (sections 1–20, compact), `.brain/schema.md`
   (Folder registry from the domains), `.brain/risk-profile.md`,
   `.brain/capability-map.md` and `.brain/system-registry.md` rows,
@@ -126,7 +126,7 @@ that no always-on text (`AGENTS.md`, `CLAUDE.md`) still describes the
 pre-scope state (for example "no agents", "no numbered folders"): an
 instruction that contradicts the approved scope is a defect (audit
 personal-brain 2026-09-29). Run `brain_lint.py` and the test suite, and report the result in
-Italian in a few lines.
+the owner's language in a few lines.
 
 ## Rules
 

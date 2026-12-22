@@ -1,7 +1,6 @@
 ---
 name: website
-description: Redesign, build and run the project's public website from the people's directions and from reference sites they like — website brief, reference-site teardown, design plan, visual direction in Claude Design, handoff to Claude Code, build with a verification loop, blocking checks (claims, advertising rules, accessibility, design checklist), preview, publication by a person, and later content edits. Also guides a person step by step through Claude Design and answers "how do I…" questions from the official docs and the current state of the art.
-when_to_use: The people say things like "lavoriamo al sito", "analizza questo sito di riferimento", "come faccio in Claude Design…", "cambia il testo della pagina…", "prepara l'anteprima", "cosa consigliano oggi per…". Only when the website is a confirmed row of `.brain/work-register.md`. Not for the product (SaaS), not for publishing (a person does it), not for legal answers (legal advisor).
+description: Redesign, build and run the project's public website, and guide people through Claude Design. Use when people ask to work on the site, study a reference site, change a page's text, prepare a preview or how to do something in Claude Design. Only when the website is a confirmed row of `.brain/work-register.md`. Not for the product, publishing (a person does it) or legal answers.
 compatibility: "Claude Code 2.1.283+; Claude Design (beta, Pro/Max/Team/Enterprise); research_fetch.py keys in the brain's .env for research"
 metadata:
   version: 0.1.1
@@ -18,7 +17,7 @@ metadata:
   the legal advisor in `.brain/roles.md`); health or benefit statements not
   in `.brain/claims-registry.md` as `accepted`; patient data in forms,
   examples or tests.
-- **Mode:** main context, Italian with the people, files in English (site
+- **Mode:** main context, the owner's language with the people, files in English (site
   content in the language the brief sets). Research in short-lived
   read-only subagents only through `deep-study` rules.
 - **Inputs:** `projects/website/brief.md` (from the scope interview; template
@@ -51,7 +50,7 @@ metadata:
    onward wait. Nothing is built on a guess.
 2. **Positioning** (from the brief; `references/web-knowledge.md` § Messaging):
    alternatives the visitor has today, what is different, value, audiences,
-   category. Draft in Italian, the people confirm.
+   category. Draft in the owner's language, the people confirm.
 3. **Reference teardown.** For each reference site: fill
    `references/teardown-template.md` into `projects/website/teardown-<name>.md`
    (screenshots and structure only; no copied text). The last field says
@@ -99,7 +98,7 @@ metadata:
    deployment or a local build); the approvers look at it; a person
    publishes. The brain never publishes.
 10. **Content edits later.** The content editor named in the brief asks in
-    Italian ("cambia…"); the brain edits the Markdown, runs steps 7–8 on the
+    the owner's language ("cambia…"); the brain edits the Markdown, runs steps 7–8 on the
     changed pages, and prepares the preview.
 
 ## Help mode ("come faccio…", "cosa si consiglia oggi…")
@@ -110,7 +109,7 @@ Answer from official documentation first, fresh: read the page with
 reads). Use `fetch_source.py` instead only when the page should be archived
 in `raw/` (registered hosts; it writes a raw record). If the research keys
 are missing, say so and read the page with WebFetch. Quote it with URL and
-date, then answer in plain Italian with the steps. Start points are in
+date, then answer in plain words, in the owner's language, with the steps. Start points are in
 `references/sources.md`. For the state of the art, search with
 `research_fetch.py search`, prefer Anthropic staff and recognised
 practitioners, mark secondary sources L0. A real study (several sources,

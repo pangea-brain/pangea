@@ -1,6 +1,6 @@
 ---
 name: define-scope
-description: Scope interview for a shared company brain — questions asked one at a time in Italian (open questions as free text, closed choices with AskUserQuestion), proposals from public sources shown only after the person's own answer and always confirmed, the project's goals and the work needed to reach them (website included), with no assumption about anyone's role, a final decision on where the product code lives, in four phases that each write their files as drafts and show them for a check, then one joint approval applies scope, roles, intended use, data classification, risk profile, registries and settings changes. Manual invocation only.
+description: Scope interview for a shared company brain, one question at a time, ending in one joint approval that applies scope, roles, intended use, data classes, risk profile, registries and settings. Manual invocation only. Not for adding one new request to an approved scope.
 disable-model-invocation: true
 argument-hint: "[answers already collected, if any]"
 compatibility: "Claude Code 2.1.283+"
@@ -37,8 +37,9 @@ record "who and by when: to assign at the next weekly review" and list the gap i
   privacy advice (questions go to the legal advisor named by the people);
   creating agents, routines or integrations; inferring the risk level from
   the project name; any action outside this repository.
-- **Mode:** main context; conversation in Italian, plain words for a
-  non-technical person; files in English.
+- **Mode:** main context; conversation in the owner's language, plain words for a
+  non-technical person (the Italian questions below are the wording to
+  translate); files in English.
 - **Inputs:** the answers; `.brain/scope-prefill.md` if present (proposals
   from public sources, **never facts until confirmed**).
 - **Outputs:** `.brain/scope.md` (sections 1–20, compact), `.brain/schema.md`
@@ -61,7 +62,7 @@ record "who and by when: to assign at the next weekly review" and list the gap i
 
 ## 1. How to ask
 
-- **One question per message**, in Italian, addressed by name: "{{LEAD}}, …"
+- **One question per message**, in the owner's language, addressed by name: "{{LEAD}}, …"
   for block A, "{{OWNER}}, …" for block B. Never "lei" or "la
   responsabile" for a person who is present. Start with one sentence saying
   how many questions there are and that "non so" is a valid answer.
@@ -142,7 +143,7 @@ record "who and by when: to assign at the next weekly review" and list the gap i
    **Website block** (only if the website is confirmed in questions 3 or 6):
    ask the items of `.claude/skills/website/references/website-brief.md`
    not already answered (W1–W21; an item partly answered in question 6 is
-   asked only for its missing part), one per message, in Italian, neutrally;
+   asked only for its missing part), one per message, in the owner's language, neutrally;
    defaults from that file are stated only after the answer, as "proposta".
    Hosting, domain, email on the domain and the current site's files are
    not optional: if nobody present knows, record who finds out and by when.
@@ -298,7 +299,7 @@ Decide everything else with the kernel defaults and mark it "default
   Claude tooling rows installed with the profile stay (they feed
   `source-watch`), domain sources are added from question 8;
 
-Show a summary of **at most 15 lines** in Italian: mission, goals, the work
+Show a summary of **at most 15 lines** in the owner's language: mission, goals, the work
 register (how many items, which are ready to start, the gaps and who closes
 them; the website among them), domains, risk level, people and roles, data rule and deny rules,
 product-code decision, backup, what stays "not confirmed", and the files
@@ -312,7 +313,7 @@ config, the intake plan); record `0002-scope.md` (answers,
 confirmed and unconfirmed proposals, defaults, approvers, date); set
 `status: approved` on scope, schema, risk profile, roles and data
 classification, the work register and the intake plan (intended use stays `draft` for the qualification row); run
-`brain_lint.py` and the test suite; report in Italian in a few lines. If a
+`brain_lint.py` and the test suite; report in the owner's language in a few lines. If a
 private remote was given, set `git.remote_url` and `git.push_on_close: true`
 (gated: they ride on the same approval) and run `brain_push.py check`.
 Without a remote, leave `git.commit_on_close: true` (local commits after

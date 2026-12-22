@@ -134,6 +134,47 @@ def git_fsck(root: Path):
     return []
 
 
+DESCRIPTION_CAPS = ((".claude/skills/*/SKILL.md", ("description", "when_to_use"), 400),
+                    (".claude/agents/*.md", ("description",), 250))
+
+
+def _field_length(text: str, key: str) -> int:
+    """Characters of one frontmatter value: folded lines joined with one space, outer quotes not counted."""
+    m = re.match(r"---\n(.*?)\n---(?:\n|$)", text, re.S)
+    f = re.search(rf"^{key}:[ \t]*(.*(?:\n(?:[ \t]+.*|(?=\n)))*)", m.group(1), re.M) if m else None
+    if not f:
+        return 0
+    lines = [x.strip() for x in f.group(1).split("\n")]
+    if re.fullmatch(r"[>|][-+0-9]*", lines[0]):
+        lines = lines[1:]
+    value = " ".join(x for x in lines if x)
+    if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return len(value)
+
+
+def description_findings(root: Path):
+    """(errors, warnings): skill and agent descriptions over the cap (Pangea 0.3.74 C2). Every session loads
+    them all, used or not. An error for the kernel's own files, a warning for the owner's."""
+    E, W = [], []
+    try:
+        kernel = json.loads((root / ".brain" / "kernel-lock.json").read_text(encoding="utf-8")).get("files") or {}
+    except (OSError, ValueError, AttributeError):
+        kernel = {}
+    for pattern, keys, cap in DESCRIPTION_CAPS:
+        for p in sorted(root.glob(pattern)):
+            try:
+                text = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            n = sum(_field_length(text, k) for k in keys)
+            if n > cap:
+                rel = p.relative_to(root).as_posix()
+                (E if rel in kernel else W).append(
+                    f"{rel}: {' plus '.join(keys)} is {n} characters, cap {cap}: move detail into the body")
+    return E, W
+
+
 AGENT_FIELDS = ("name", "description", "tools", "model")
 AGENT_MEMORY_OFF = (None, "", "none", "off")
 
@@ -608,6 +649,9 @@ def check(root: Path, bootstrap: bool, today: dt.date, pre_push: bool = False):
         for p in (root / ".claude").rglob("agent-memory*") if (root / ".claude").is_dir() else []:
             E.append(f"agent memory present: {p.relative_to(root).as_posix()}")
     E.extend(agent_findings(root))
+    long_e, long_w = description_findings(root)
+    E.extend(long_e)
+    W.extend(long_w)
     # CLAUDE.md / AGENTS.md
     cm = root / "CLAUDE.md"
     if cm.is_file() and not cm.read_text(encoding="utf-8").lstrip().startswith("@AGENTS.md"):
@@ -745,8 +789,8 @@ def check(root: Path, bootstrap: bool, today: dt.date, pre_push: bool = False):
             if rel == ".env" and _ignored_untracked(root, rel):
                 # research keys (migration 0012): accepted by {{OWNER}} 2026-09-29, synced by iCloud
                 W.append(".env present: gitignored and untracked (accepted risk, migration 0012)")
-            else:
-                E.append(f"secret-like file in brain: {rel}")
+                continue  # the place for keys, never committed: what it holds is not a finding (0089)
+            E.append(f"secret-like file in brain: {rel}")
         if ignored and rel.startswith(ignored):
             continue  # ignored, untracked folder: never versioned, so only the file-name check applies
         size = p.stat().st_size

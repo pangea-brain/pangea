@@ -30,7 +30,7 @@ are reported and resolved in favor of curated memory, or escalated to {{OWNER}}.
 
 | File | Role | Limits |
 |---|---|---|
-| `MEMORY.md` | index of current memories loaded often, each with its `trust` label | ≤ 200 lines, ≤ 25 KB; no transcripts, no daily detail, no `restricted` |
+| `MEMORY.md` | index of current memories loaded often, one line each: `- [id](insights/<id>.md) — type · trust — summary — review_due_at` | ≤ 200 lines, ≤ 25 KB; no transcripts, no daily detail, no `restricted` |
 | `working.md` | operational state: active goals, constraints, pending decisions, next actions, pointers | ≤ 150 lines, ≤ 12 KB (config) |
 | `insights/<id>.md` | one page per memory, written directly (migration 0038) | one memory per file; `trust:` required |
 | `log.md` | append-only: write, supersede, expire, merge (older: capture, promote, reject) | greppable prefix |
