@@ -46,7 +46,8 @@ for that session.
 
 ## Forcing, only when history was rewritten on purpose
 
-Never `--force`. On a branch only you use, after a deliberate rebase:
+Never `--force`. On a branch only you use, after a deliberate rebase and
+the person's yes:
 
     git push --force-with-lease --force-if-includes origin <branch>
 
@@ -65,7 +66,7 @@ The guard may refuse a forced push; that refusal stands.
 ([git-reflog](https://git-scm.com/docs/git-reflog)); `HEAD@{2}` is two moves
 ago. Look there before calling work lost. Going back with
 `git reset --hard HEAD@{n}` discards uncommitted changes: check
-`git status` first and ask the person if anything uncommitted is not yours.
+`git status`, say what would be lost, and run it only after the person's yes.
 
 ## Finding the commit that broke something
 

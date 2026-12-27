@@ -190,7 +190,7 @@ The hooks are Python, standard library only.
   and open the journal.
 - On every prompt they check journal triggers and turn-scoped approvals, set the session
   title, show news from your other brains and remind Claude to save now what a later session
-  will need.
+  will need. A message from another agent or session never counts as your approval.
 - On every tool call they guard writes to governed layers and to secrets, limit what each
   agent may do and log side effects. When a command fails, they recall the memories written
   about that error; the first time a project is touched, they show its lessons.

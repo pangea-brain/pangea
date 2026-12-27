@@ -8,6 +8,8 @@ folders / agents before scope.
 """
 from __future__ import annotations
 
+import atexit
+import ctypes
 import datetime as dt
 import hashlib
 import json
@@ -115,7 +117,47 @@ def empty_indexes(root: Path) -> None:
         mi.write_text(head + "\n\n_No confirmed memories yet._\n", encoding="utf-8")
 
 
+def _clonefile(src: Path, dst: Path) -> bool:
+    """macOS clonefile(2) on a whole folder: copy-on-write, 0.04 s for 2200 files; False where it cannot."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        return ctypes.CDLL(None).clonefile(os.fsencode(src), os.fsencode(dst), 0) == 0
+    except (OSError, AttributeError):
+        return False
+
+
+def clone_tree(src: Path, dst: Path) -> None:
+    """An independent copy of the folder src at dst, which must not exist yet."""
+    if not _clonefile(src, dst):
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(src, dst, symlinks=True)
+
+
+_TEMPLATES: dict = {}
+
+
+def template(name, build) -> Path:
+    """A folder built once per process by build(folder), then cloned by each test; removed at exit."""
+    if name not in _TEMPLATES:
+        tmp = Path(tempfile.mkdtemp(prefix="brain template "))
+        atexit.register(shutil.rmtree, tmp, True)
+        build(tmp)
+        _TEMPLATES[name] = tmp
+    return _TEMPLATES[name]
+
+
 def copy_brain(src: Path, dst: Path) -> None:
+    """_copy_brain; this brain's own copy is made once per process and cloned (a copy per test was most of the
+    suite's time, 2026-12-23)."""
+    if src != SRC or dst.exists():
+        return _copy_brain(src, dst)
+    base = template(("brain", os.environ.get(KERNEL_TREE_ENV)), lambda tmp: _copy_brain(src, tmp / "brain"))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    clone_tree(base / "brain", dst)
+
+
+def _copy_brain(src: Path, dst: Path) -> None:
     """The brain as Git would hold it: tracked and new files, never ignored ones. A migrated brain carries
     ignored private state (personal-brain: 1.1 GB of runtime and environments); copied per test it ran the suite past
     an hour (trial 2026-11-08). .env never comes (migration 0012). Outside a Git repository: the whole tree.

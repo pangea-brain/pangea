@@ -6,8 +6,9 @@
 3. Weigh status: `canonical` > `validated` > `emergent`; flag `deprecated`,
    stale (`review_due_at` past) or inference-only claims.
 4. Answer in the owner's language with citations as repository paths
-   (`wiki/<page>.md`, `raw/<source>`). Separate facts, interpretation and
-   inference. A fact that moves (a date, a price, a version, a status)
+   (`wiki/<page>.md`, `raw/<source>`): each claim carries, in its own
+   sentence or bullet, the page it was read on and the raw source behind it.
+   Separate facts, interpretation and inference. A fact that moves (a date, a price, a version, a status)
    carries the date of the page or source it came from. When two pages
    disagree on it, the newer one leads and both are named with their dates,
    so the older can be corrected (Pangea item 29 G11, from a public query).
@@ -22,10 +23,11 @@
    cercato anche in `raw/`": a search of a missing folder is not evidence
    (PB4 plugin-eval runs of 2026-09-29, 11:03 UTC and 18:52 local).
 6. **Filing back** (Gist: good answers can become pages): if the answer is a
-   valuable synthesis, propose it as a new `emergent` page with `sources:`
-   listing the pages/raw items used (and `inference` where applicable). Write it
-   only after {{OWNER}} agrees; update index and log
-   (`## [YYYY-MM-DD] query-filed | <page-id>`).
+   synthesis worth keeping (several pages joined, or {{OWNER}} asks to file it),
+   write it as a new `emergent` page with `sources:` listing the pages/raw
+   items used (and `inference` where applicable), without asking; say so in one
+   line, update index and log (`## [YYYY-MM-DD] query-filed | <page-id>`). A
+   question one page answers is not filed.
 7. Never answer from `memory/` as if it were wiki knowledge; memory can point to
    pages but is not a source of facts.
 8. **Gap analysis** (gbrain `think`; migration 0018): end every answer with
@@ -38,10 +40,11 @@
    - a `raw/` source cited by a page but newer in `raw/` than the page.
 
    Each gap ends with its proposed next step and bucket (`.brain/memory-policy.md`
-   § 9): ingest a named source or update a page (**auto-apply**, done after
-   the answer and logged), or **ask {{OWNER}}** (a preference they never stated,
-   an action outside the repository). Nothing is fetched or written by this
+   § 9): update a page from what `raw/` already holds (**auto-apply**, done
+   after the answer and logged), or **ask {{OWNER}}** (a new source to acquire, a
+   preference they never stated, an action outside the repository). Nothing is fetched or written by this
    step. "Nessuna lacuna trovata per questa domanda" is a valid section.
 9. Close with one line `Controllato:` (in the answer's language): the pages
    and files opened and the searches run, as the tool calls show them, so
-   {{OWNER}} can check the answer in one look.
+   {{OWNER}} can check the answer in one look. It lists what was opened; it does
+   not replace the citations beside the claims (step 4).

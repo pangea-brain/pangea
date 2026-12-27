@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from brain_common import (BrainError, atomic_write, append_line, confine, is_cloud, iso, now_local,
                           parse_frontmatter, rel_inside, runtime_dir, runtime_path, set_frontmatter_fields)
+from hook_text import LAST_MESSAGE
 from secret_patterns import scan_secrets
 
 try:  # company profile: a document with a patient identifier is never copied
@@ -50,9 +51,6 @@ UNZIP_MAX = 30 * 1024 * 1024
 OWN_LAYERS = {"memory", "wiki", "raw", "journal", "projects", "reports", "audits", "personal"}
 ROOT_FILES = {"readme", "agents", "claude", "gemini", "license", "contributing", "changelog", "index",
               "kernel", "stability", "security", "review", "restore", "guide", "guida", "guida-claude-code"}
-# A continued turn's last message is the one kept as the answer, the only one a headless run returns
-LAST_MESSAGE = (" Then end with one message that stands alone: the complete answer to the owner's last message, "
-                "corrected where needed, as short as it can be. Do not mention this check.")
 MEMORY_TYPES = {"preference", "pattern", "constraint", "decision-pointer", "context", "risk", "learning"}
 SECTIONS = {"preference": "Preferences", "constraint": "Constraints", "decision-pointer": "Decisions"}
 TRUSTS = {"user-said", "agent-written", "external"}
@@ -646,7 +644,7 @@ def document_text(data: bytes, ext: str) -> Optional[str]:
                 if sum(i.file_size for i in names) > UNZIP_MAX:
                     return None
                 xml = "\n".join(z.read(i).decode("utf-8", "replace") for i in names)
-        except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError, ValueError):
+        except Exception:  # each compression raises its own error (zlib.error, EOFError...): unreadable, so refused
             return None
         # Word splits a word over several runs: scan the joined text too
         return xml + "\n" + re.sub(r"<[^>]+>", "", re.sub(r"</w:p>", "\n", xml))
@@ -698,6 +696,8 @@ def refusal(root: Path, rel: str, data: bytes, shown: str) -> Optional[str]:
             return "it may hold patient identifiers and code cannot read its text"
         if any(patient_patterns.redact(t) != t for t in (text, shown)):
             return "it holds what looks like a patient identifier"
+    if text is None and ext == ".docx":  # its XML is compressed: the scan of the raw bytes saw nothing
+        return "code cannot read its text to look for a secret"
     return None
 
 

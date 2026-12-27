@@ -30,7 +30,8 @@ Spec: `.brain/references/llm-wiki.md`. Invariants: `.brain/schema.md`.
 - **Outputs:** raw item + sidecar, `emergent` wiki pages, `wiki/index.md` and
   `wiki/log.md` updates, or a cited answer.
 - **Tools / side effects:** Read, Glob, Grep; Write/Edit within `raw/` (new
-  files only) and `wiki/`; `scripts/fetch_source.py` (byte-exact web
+  files only), `wiki/`, `.brain/source-registry.md` and the folder registry in
+  `.brain/schema.md`; `scripts/fetch_source.py` (byte-exact web
   acquisition into `raw/<publisher>/[<category>/]<series>/`: one GET plus robots.txt,
   registered hosts only); `scripts/wiki_lint.py`. WebFetch only to read, never
   to archive. No network writes.

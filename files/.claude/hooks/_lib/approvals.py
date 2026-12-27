@@ -46,9 +46,10 @@ DEFAULTS: Dict[str, Any] = {
     "strong_only_classes": ["delete", "protection", "history"],
     "close_grant_classes": ["git"],
 }
-PASTED_RE = re.compile(r"<pasted_content\b.*?(?:</pasted_content\b[^>]*>|\Z)", re.S | re.I)
+PASTED_RE = re.compile(r"<pasted_content\b.*?(?:</pasted_content\b[^<>]*>|\Z)", re.S | re.I)
+PASTE_END_RE = re.compile(r"</pasted_content\b[^<>]*>\Z", re.I)
 FENCE_RE = re.compile(r"```.*?(?:```|\Z)", re.S)
-QUOTE_LINE_RE = re.compile(r"^\s*>.*$", re.M)
+QUOTE_LINE_RE = re.compile(r"^[ \t]*>.*$", re.M)
 QUOTED_TEXT_RE = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”")  # learn-055: inline quotes are not typed approval
 NEGATION_RE = re.compile(r"\b(non|no|mai|nessun[oa]?|niente|aspetta|stop|fermati|annulla|"
                          r"not|never|\w+n't|dont|cannot|without|wait|cancel|hold\s+on)\b", re.I)
@@ -76,8 +77,23 @@ IDIOM_RE = re.compile(r"\b(?:e\s+)?cos[iì]\s+via\b|\bvia\s+(?:dicendo|mail|e-?m
                       r"telefono|git|api)\b", re.I)
 # A background-task notification or a message from another Claude session reaches
 # UserPromptSubmit like a prompt, but its text is harness, subagent or peer output,
-# never {{OWNER}}'s typing (learn-018, learn-031, learn-052).
-NOTIFICATION_RE = re.compile(r"<task-notification\b|\[SYSTEM NOTIFICATION\b|<cross-session-message\b", re.I)
+# never {{OWNER}}'s typing (learn-018, learn-031, learn-052; an agent's own report, learn-071).
+NOTIFICATION_RE = re.compile(r"<task-notification\b|\[SYSTEM NOTIFICATION\b|"
+                             r"<(?:cross-session|agent|teammate)-message\b", re.I)
+# What the harness itself writes in such a prompt: whole message frames (never across a second opening
+# tag), the bare reminder tags, its own sentences. Whatever else is there may be the owner's words: when
+# the harness changes a sentence, the grant ends and the owner says yes again.
+FRAME_RE = re.compile(r"<(task-notification|(?:cross-session|agent|teammate)-message)\b[^<>]*>"
+                      r"(?:(?!<\1\b).)*?</\1\b[^<>]*>|</?system-reminder\b[^<>]*>", re.I | re.S)
+NOTICE_TAG_RE = re.compile(r"<(/?)(task-notification|(?:cross-session|agent|teammate)-message)\b", re.I)
+HARNESS_LINE_RE = re.compile(
+    r"^[ \t]*(?:\[SYSTEM NOTIFICATION[^\]\n]*\]|"
+    r"Another Claude session sent a message(?: while you were working)?:|"
+    r"That \"other Claude session\" is an agent working inside this same session\b.*|"
+    r"This came from another Claude session\W+not typed by your user\b.*|"
+    r"This is an automated background-task event, NOT a message from the user\.|"
+    r"Do NOT interpret this as user acknowledgement\b.*|"
+    r"No human input has been received since the last genuine user message\b.*)[ \t]*$", re.M)
 # Lines of pasted command output (unittest, tracebacks, git, lint reports). A
 # prompt with two or more is terminal output: its "OK" is a test result, not an
 # answer, so short words do not count there (learn-033). Full words still do.
@@ -97,10 +113,24 @@ def settings(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _drop_block(m: "re.Match[str]") -> str:
+    """A space for a pasted or fenced block; the block itself when it would hide part of a real notice: it
+    holds a notice and was left open, or it is not made of whole messages, each opened and then closed. In
+    doubt it stays, and the owner says yes again."""
+    block = m.group(0)
+    if not _is_notice(block):
+        return " "
+    tags = [(slash, name.lower()) for slash, name in NOTICE_TAG_RE.findall(block)]
+    closed = block.endswith("```") if block.startswith("```") else bool(PASTE_END_RE.search(block))
+    whole = bool(tags) and len(tags) % 2 == 0 and all(
+        a == ("", b[1]) and b[0] == "/" for a, b in zip(tags[::2], tags[1::2]))
+    return " " if closed and whole else block
+
+
 def _clean(prompt: str) -> str:
     """Drop pasted blocks, fenced code, quoted lines and quoted text: approval must be typed."""
-    text = PASTED_RE.sub(" ", prompt or "")
-    text = FENCE_RE.sub(" ", text)
+    text = PASTED_RE.sub(_drop_block, prompt or "")
+    text = FENCE_RE.sub(_drop_block, text)
     text = QUOTE_LINE_RE.sub(" ", text)
     return QUOTED_TEXT_RE.sub(" ", text).replace("’", "'")  # a typed curly apostrophe: don’t = don't
 
@@ -112,7 +142,17 @@ def looks_like_command_output(text: str) -> bool:
 
 def is_task_notification(prompt: str) -> bool:
     """True when the prompt is a task notification or a cross-session message (outside pasted text)."""
-    return bool(NOTIFICATION_RE.search(_clean(prompt)))
+    return _is_notice(_clean(prompt))
+
+
+def _is_notice(text: str) -> bool:
+    """A closing tag alone counts too: its opening may have gone with a block the owner left open."""
+    return any(r.search(text) for r in (NOTIFICATION_RE, NOTICE_TAG_RE, HARNESS_LINE_RE))
+
+
+def has_text_beside_notice(prompt: str) -> bool:
+    """True when something is left once the harness's frames and lines are out: maybe the owner's words."""
+    return bool(HARNESS_LINE_RE.sub("", FRAME_RE.sub("", prompt)).strip())
 
 
 def _segments(text: str) -> List[Tuple[str, str]]:
@@ -166,7 +206,7 @@ def classify_approval(prompt: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
     matched = None
     strong_seen = False
     cleaned = _clean(prompt)
-    if NOTIFICATION_RE.search(cleaned):
+    if _is_notice(cleaned):
         return {"approved": False, "strong": False, "match": None, "reason": "task notification"}
     if NEGATED_VERB_RE.search(cleaned):
         return {"approved": False, "strong": False, "match": None, "reason": "negated approval verb"}

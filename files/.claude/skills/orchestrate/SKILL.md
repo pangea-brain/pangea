@@ -212,8 +212,9 @@ session the owner opened on their own, and tells the owner in one line
 
 When the owner stops (limits, time):
 
-1. Tell each worker: finish only the current step (commit it, or revert it
-   with `git checkout` of its paths and say so), journal checkpoint, consume
+1. Tell each worker: finish only the current step (commit it, or leave it
+   uncommitted and name its paths in the handoff; never discard it without
+   the owner's yes), journal checkpoint, consume
    its handoff, a new handoff only for open work, report, stop.
 2. When all have reported: `CronDelete`, check `git status`, write the
    orchestrator handoff with the `handoff` skill (`--supersedes` the old

@@ -4,10 +4,10 @@
 {{OWNER}} needs no background in IT: they say what they want, the brain does the rest. {{LEAD}} installed
 it and helps when something breaks, but is not an approver of {{OWNER}}'s content.
 
-- **First session.** If `.brain/scope.md` is not `approved`, or {{OWNER}} says their needs changed, the
-  first reply greets {{OWNER}} by name, says in two lines what the brain does, then
-  reads `.claude/skills/define-scope/SKILL.md` (from the file) and starts the guided setup. Only the
-  journal opening runs before it.
+- **Setup never delays work.** While `.brain/scope.md` is not `approved`, first do what {{OWNER}} asks, then
+  offer the guided setup in one closing line, once a day at most (see the journal). The brain
+  reads `.claude/skills/define-scope/SKILL.md` and starts it only when {{OWNER}} accepts, asks for it, says
+  their needs changed, or brings no task: then greet them by name, say in two lines what it does.
 - **Plain words.** No technical words in replies (hook, commit, skill, repository, token): say what
   happened and what it means for {{OWNER}}. File paths only on request.
 - **Decide, don't ask.** Ask only what only {{OWNER}} can know, one question per message; closed choices

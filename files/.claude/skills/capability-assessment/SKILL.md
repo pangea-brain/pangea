@@ -83,8 +83,8 @@ metadata:
    `.brain/evals/golden/agents.md`, run by `golden-runner` or the lead).
 9. **Present** the recommendation and the alternatives rejected, with
    reasons, in the owner's language; record the decision (status
-   `assessed`/`designed`/`rejected`) and write agent files only after {{OWNER}}
-   agrees. Run `brain_lint`; log the change in the journal.
+   `assessed`/`designed`/`rejected`). Write the agent files without asking
+   (`AGENTS.md` § 11). Run `brain_lint`; log the change in the journal.
 
 ## Unprompted proposals
 

@@ -1,5 +1,8 @@
 # Lint procedure
 
+A lint request runs Deterministic, then Semantic. Catch-up runs in the weekly
+`wiki-curate` run, or when {{OWNER}} asks for it.
+
 ## Deterministic (script)
 
 ```bash
@@ -68,8 +71,9 @@ Each brain runs it on itself (no other brain can read its `raw/`); the weekly
 After the script, review for: contradictions between pages; claims superseded by
 newer sources; important concepts mentioned without a page; missing
 cross-references; data gaps worth a new source; questions worth investigating.
-Report findings to {{OWNER}} as proposals. Do not fix semantic issues by promoting
-or deprecating pages without confirmation. Log the pass:
+Report findings to {{OWNER}} as proposals. This pass does
+not promote or deprecate pages by itself; when {{OWNER}} asks for it, it is done
+without a second confirmation. Log the pass:
 `## [YYYY-MM-DD] lint | wiki` with counts. The weekly upkeep run of this pass
 (`wiki-curate`, daily-journal § Upkeep) logs `## [YYYY-MM-DD] curate | wiki`
 instead, which is how `upkeep_scan.py` knows when it last ran.

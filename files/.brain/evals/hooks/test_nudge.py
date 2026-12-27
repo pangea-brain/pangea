@@ -39,6 +39,7 @@ class TestMemoryNudge(BrainTestCase):
         self.assertIn("memory/insights/", outs[2]["reason"])
         self.assertIn("trust: user-said", outs[2]["reason"])
         self.assertNotIn("candidate", outs[2]["reason"])
+        self.assertIn("complete answer to the owner's last message", outs[2]["reason"])  # learn-073
 
     def test_continuation_not_counted(self):
         self.set_every(2)

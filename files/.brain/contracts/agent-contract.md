@@ -26,8 +26,9 @@ Each agent has two files:
   (`agent-guard.py <name>`, with a policy for that agent), written as one
   line of JSON (`hooks: {"PreToolUse": [...]}`, valid YAML that the brain's
   frontmatter parser reads), or the card sets `guard: none — <reason>`.
-  `brain_lint` checks both forms. Agent definitions are not hot-reloaded:
-  restart, then probe the guard with one call it must deny.
+  `brain_lint` checks both forms. A new or edited definition loads
+  within seconds (docs, 2026-12-23; restart only if it is not found): then
+  probe the guard with one call it must deny.
 
 Agents are never created to follow fashion or to simulate people. Design
 knowledge: `capability-assessment/references/agent-design.md`.

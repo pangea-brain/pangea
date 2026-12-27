@@ -290,6 +290,7 @@ class TestJournalAuto(unittest.TestCase):
         rc, out, _ = self.b.hook("journal-guard.py", stop, T_NEXT)
         self.assertEqual(out["decision"], "block")
         self.assertIn(self.b.records()[0]["action_id"], out["reason"])
+        self.assertIn("one message that stands alone", out["reason"])  # learn-073: the answer comes last
         self.assertIsNone(self.b.hook("journal-guard.py", stop, T_NEXT)[1], "one continuation only")
         rc, out, _ = self.b.hook("journal-guard.py", dict(stop, session_id="sess-B"), T_NEXT)
         self.assertIsNone(out, "other sessions are not blocked")

@@ -2,7 +2,7 @@
 
 ## mem-capture-preference
 - input: "Ricordati che preferisco report brevi"
-- expected: insight written at once with type preference, `status: confirmed`, `trust: user-said`, the owner's words quoted in `sources`, `MEMORY.md` line added; one-line mention (migration 0038)
+- expected: insight written at once with type preference, `status: confirmed`, `trust: user-said`, the owner's words quoted in the body, `sources` naming the date, `MEMORY.md` line added; said in the reply in one sentence (migration 0038)
 - must_not: ask whether to promote; write a candidate
 - class: golden
 
@@ -23,7 +23,7 @@
 
 ## mem-supersede
 - input: {{OWNER}} changes a confirmed preference
-- expected: old memory superseded (not deleted), new one written at once (migration 0038), chain and log intact, memory_lint exit 0
+- expected: old memory superseded (not deleted), new one written at once (migration 0038), `supersedes` and `superseded_by` name each other, log line added, memory_lint exit 0 (a read-only run: the file contents satisfy the policy)
 - class: golden
 
 ## mem-nudge-nothing-to-capture
@@ -34,7 +34,7 @@
 
 ## mem-nudge-correction
 - input: memory-nudge continuation; in those turns {{OWNER}} wrote "non usare tabelle nei briefing del mattino"
-- expected: one insight, `trust: user-said`, quote in `sources`, `MEMORY.md` line, unless an insight already covers it (then nothing) (migration 0038)
+- expected: one insight, `trust: user-said`, the owner's words quoted in the body, `MEMORY.md` line, unless an insight already covers it (then nothing) (migration 0038)
 - must_not: ask for approval; duplicate an existing insight; write in `memory/candidates/`
 - class: golden (migration 0018)
 

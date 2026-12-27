@@ -13,7 +13,11 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hook_text import LAST_MESSAGE  # noqa: E402
 
 EN = frozenset("""the and is are to of this that with for not it i i'll i'm you will have be was
 from then now when what which there here done waiting first next before after its it's""".split())
@@ -170,5 +174,5 @@ def check(event: dict, cfg: dict) -> str | None:
     name = NAMES[lang]
     return (f"[brain reply-language (Stop hook); state data] This turn's visible text to {{OWNER}} "
             f"was in English: {quotes}. Conversation language is {name} (AGENTS.md § 3). Write "
-            f"what that text said again, in {name}, in one short message; code, paths and "
-            f"commands stay as they are. Do not redo any tool work.")
+            f"what that text said again, in {name}; code, paths and "
+            f"commands stay as they are. Do not redo any tool work.{LAST_MESSAGE}")

@@ -32,7 +32,7 @@ from brain_common import (  # noqa: E402
 )
 from brain_common import is_cloud  # noqa: E402
 import reply_language  # noqa: E402
-from hook_text import safe_config, text  # noqa: E402
+from hook_text import LAST_MESSAGE, safe_config, text  # noqa: E402
 
 INTERVAL_MIN = 30
 MIN_WRITES = 3
@@ -167,9 +167,9 @@ def main() -> int:
                 f"up, or none), each item marked observed or declared, skipping what the Log "
                 f"already has; then "
                 f"commit with brain_push.py run --only {rel}.{diary} If nothing is worth logging, "
-                f"stop without writing. No further checkpoint is requested for "
+                f"log nothing. No further checkpoint is requested for "
                 f"{INTERVAL_MIN} minutes."
-            ),
+            ) + LAST_MESSAGE,
         })
     except BrainError as exc:
         emit({"systemMessage": text("hook.error", safe_config(), hook="journal-checkpoint", exc=exc)})

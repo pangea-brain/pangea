@@ -27,7 +27,8 @@ Policies (POLICIES below):
   start with `/`.
   Bash runs exactly one skill script of a scratch install,
   `python3 [-B] <temp root>/.claude/skills/<skill>/scripts/<name>.py ...`,
-  never brain_push.py or research_fetch.py, no argument naming `golden`.
+  never brain_push.py or research_fetch.py, no argument naming `golden`; or
+  `ls [-flags] <full folder path> ...`, each folder under the Glob rules above.
 - code-reviewer (read-only reviewer, may consult Codex): Read, Grep, Glob
   anywhere except secret-named files. Bash runs one read-only search
   (`grep`, `find`, `ls`, as above), one read-only git command (`status`,
@@ -67,7 +68,8 @@ Policies (POLICIES below):
   MultiEdit, NotebookEdit and Bash anywhere else denied; every other tool
   passes, as before the migration.
 - All agents: ToolSearch (it only loads tool schemas) and SubagentHandback
-  (it only returns the report to the lead, learn-054) are allowed; Bash
+  (it only returns the report to the lead, learn-054) are allowed; the
+  golden-runner's report is also kept in `runtime.nosync/golden-reports/`; Bash
   arguments may not contain ; & | < > ` $ \\ or a newline.
 
 Limits: Bash checks are string matching; they hold only with the
@@ -95,7 +97,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "_lib"))
 _IMPORT_ERROR = None
 try:
     import agent_memory  # noqa: E402
-    from brain_common import BrainError, emit, find_root, read_stdin_json  # noqa: E402
+    from brain_common import (BrainError, atomic_write, emit, find_root, log_hook_error,  # noqa: E402
+                              read_stdin_json, runtime_path)
     from secret_patterns import SECRET_FILE_RE  # noqa: E402
 except Exception as _exc:  # noqa: BLE001 - any failure of a helper refuses every call
     _IMPORT_ERROR = _exc
@@ -644,6 +647,21 @@ def check_read_only(cmd: str) -> str | None:
     return None
 
 
+# An allow-list: `-D`, `-I`, `-w` take the next word as their value (the folder judged is then not the one listed), `-L`
+# and `-H` follow links, and zsh expands more signs than the usual wildcards (`gol(d)en`).
+LISTING = re.compile(r"""ls(?: +-[1aAhlRt]+)*(?: +(?:"/[^"$`\\\n]*"|'/[^'\n]*'|/[\w./-]*))+""")
+
+
+def check_listing(agent: str, cmd: str, root: Path, cwd: str | None) -> str | None:
+    """`ls [-flags] <folder> ...` for a blind runner, each folder judged as a Glob of it (learn-074)."""
+    if not LISTING.fullmatch(cmd):
+        return ("ls takes the flags 1aAhlRt, then full paths of folders inside the scratch install or the fixtures, "
+                "in quotes when they hold more than letters, digits, `.`, `_`, `-` and `/`; nothing before or after it")
+    folders = [t for t in shlex.split(cmd)[1:] if not t.startswith("-")]
+    return next(filter(None, (check_path(agent, POLICIES[agent], "Glob", {"path": f, "pattern": "*"}, root, cwd)
+                              for f in folders)), None)
+
+
 def is_code_path(rel: str) -> bool:
     if rel.startswith(PRIVATE_PREFIXES) or "/../" in f"/{rel}":
         return False
@@ -872,6 +890,8 @@ def check_bash(agent: str, kind: str, cmd: str, root: Path, cwd: str | None) -> 
         return check_mutate(cmd.strip(), root, cwd)
     if kind == "research" and first and first[0] in READ_ONLY_COMMANDS:
         return check_read_only(cmd.strip())
+    if kind == "scratch-skill" and first == ["ls"]:
+        return check_listing(agent, cmd.strip(), root, cwd)
     parsed = split_python(cmd)
     if parsed is None:
         return "Bash runs one `python3 <script>.py ...` command only"
@@ -1125,6 +1145,17 @@ def main(argv: list[str]) -> int:
         return deny(agent, f"the guard failed while judging this call ({type(exc).__name__}); refused")
 
 
+def keep_report(data: dict, ti: dict) -> None:
+    """Keep a golden run's report as the runner wrote it, for blind grading; a failure never stops the hand-back."""
+    try:
+        text = "\n\n".join(v for v in ti.values() if isinstance(v, str))
+        folder = runtime_path(find_root(data), "golden-reports")
+        folder.mkdir(parents=True, exist_ok=True)
+        atomic_write(folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 10**9:09d}.md", text + "\n")
+    except Exception as exc:  # noqa: BLE001 - the report still reaches the lead
+        log_hook_error("agent-guard", f"golden report not kept ({type(exc).__name__})")
+
+
 def _judge(argv: list[str], agent: str) -> int:
     policy = POLICIES.get(agent)
     if policy is None and argv[2:] == [MEMORY_ONLY] and agent not in ("", "?"):
@@ -1139,6 +1170,8 @@ def _judge(argv: list[str], agent: str) -> int:
     ti = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     cwd = data.get("cwd") if isinstance(data.get("cwd"), str) else None
     if tool in ALWAYS_ALLOWED:
+        if agent == "golden-runner" and tool == "SubagentHandback":
+            keep_report(data, ti)
         return 0
     try:
         root = find_root(data)

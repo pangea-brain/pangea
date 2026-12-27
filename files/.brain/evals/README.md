@@ -84,7 +84,10 @@ moved alias.
   record: `fail` → `stage … held`, tell the owner. Fewer than three
   records 14 days after the stage began: `stalled`; a family the night job
   does not run: `no-site`. Pass, stalled and no-site go on to `stage …
-  canary`, naming the verdict in `--how`.
+  canary`, naming the verdict in `--how`, only if a full golden gate has
+  passed on that id. After a failed gate, shadow may run while the causes
+  are corrected, since it applies nothing (2026-12-23); its `--how` says the
+  gate is open, and the family then waits at shadow for a new full gate.
 - **Canary** (one owner, no traffic to split): the alias is released for
   7 days of real, used work on the new id. **Pass rule:** due once 7 days
   have passed and the new id was seen in the window; trust only if no
@@ -109,7 +112,11 @@ Model moves and rule ablations (`instruction-prune` step 4) use **three
 fresh runs per condition** and count a case only when all three pass
 (pass^3). The pass rule is written before the runs (AGENTS.md § 12).
 
-1. Put each run's output in its own folder, then blind them:
+1. Put each run's output in its own folder, then blind them. The guard keeps
+   the `golden-runner` reports in `.brain/runtime.nosync/golden-reports/`:
+   copy them from there, never by hand; match each to its run by the paths in
+   its text, and count files against runs first (a failed save leaves only a
+   `hook-errors` line):
    `golden_results.py blind --run before=DIR --run after=DIR ... --out
    $TMPDIR/<name>` (a label may repeat, one per run). The run folders are
    copied under opaque names; the key stays in the runtime folder, outside

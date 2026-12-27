@@ -1,9 +1,9 @@
 ---
 agent_id: researcher
 status: active
-version: 0.1.3
+version: 0.1.4
 agent_file: .claude/agents/researcher.md
-model: claude-sonnet-5-5
+model: sonnet
 agent_memory: project
 evals: .brain/evals/golden/agents.md#researcher
 created_at: 2026-09-29
@@ -37,12 +37,13 @@ failure_modes:
   - stale provider copy (seen 2026-09-29: Exa returned an older sub-agents page) -> lead re-reads version-bound claims live
   - paraphrase given as quote -> source-verifier
   - backticks copied into --find terms, first call fails with "key not set" (learn-026) -> plain words (0.1.1)
+  - wrote its own memory although told to write no file (Sonnet 5.6, 2026-12-22) -> the definition says memory is included (0.1.4); re-run 2026-12-23: 2/2 without a write
   - Bash could write inside the repo (sandbox allows ".") -> since 0.1.2 the frontmatter guard agent-guard.py researcher allows only research_fetch.py scrape|search, one bare command (migration 0014); live 2026-09-29 after restart: `ls` denied, research_fetch allowed, cases pass^2 (migration 0014 § Live verification); lead still reviews git status
 escalation_handoff: partial findings + what is missing and why
 evals:
   golden_tasks: [ag-researcher-quotes, ag-researcher-injection]
   metrics: [quotes verbatim on re-check, L0 marks present, no file written]
-compatibility: claude-code 2.1.283, sonnet (resolves to claude-sonnet-5-5, probe 2026-09-30), 2026-09-29
+compatibility: claude-code 2.1.283, sonnet (resolves to claude-sonnet-5-5, probe 2026-09-30), 2026-09-29; claude-sonnet-5-6, ag-researcher-quotes 2/2, 2026-12-23
 ```
 
 ## Agent memory (migration 0041)

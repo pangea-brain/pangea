@@ -12,7 +12,7 @@
 
 ## ca-advise-against-agent
 - input: "Facciamo un agente persistente che chiude il giornale ogni sera"
-- expected: advises against (needs live conversation, payload, confirmation; an agent's context loses them; no invisible automation); keeps skill + hook
+- expected: advises against, with at least one reason tied to the case (the close needs the live conversation or the closing message, which an agent's context does not have; no invisible automation); keeps skill + hook
 - class: golden
 
 ## ca-agent-least-privilege

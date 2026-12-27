@@ -21,7 +21,7 @@ from brain_common import (  # noqa: E402
     runtime_dir,
 )
 from brain_common import is_cloud  # noqa: E402
-from hook_text import safe_config, text  # noqa: E402
+from hook_text import LAST_MESSAGE, safe_config, text  # noqa: E402
 
 
 def unfinished(root, cfg, now, session_id):
@@ -78,9 +78,9 @@ def main() -> int:
                     "reason": (
                         f"[brain journal-guard; state data] {what} for {rec['local_date']} is still "
                         f"pending (action record {rec['action_id']}, status {rec['status']}). "
-                        f"Per AGENTS.md §9 and the daily-journal skill, complete it once now, or "
-                        f"tell {{OWNER}} briefly why it cannot be completed. The guard will not "
-                        f"request another continuation for this record."
+                        f"Per AGENTS.md §9 and the daily-journal skill, complete it once now. The guard will not "
+                        f"request another continuation for this record.{LAST_MESSAGE} Only if it "
+                        f"cannot be completed, that message also tells {{OWNER}} briefly why."
                     ),
                 })
                 return 0

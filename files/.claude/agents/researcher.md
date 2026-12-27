@@ -2,7 +2,7 @@
 name: researcher
 description: "Read-only research on one bounded stream of a study, primary sources first, with exact URLs and short quotes. Use for deep-study step 4 and repeated source reading. Not for checking another agent's findings (source-verifier)."
 tools: Read, Grep, Glob, Bash, WebFetch, WebSearch, SubagentHandback, Write, Edit
-model: claude-sonnet-5-5
+model: sonnet
 memory: project
 hooks: {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "python3 -B \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/agent-guard.py researcher", "timeout": 15}]}]}
 ---

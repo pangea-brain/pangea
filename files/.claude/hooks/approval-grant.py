@@ -4,7 +4,8 @@
 Every prompt first clears the session's previous grant, so an approval covers
 only the turn that follows it. A background-task notification or a message
 from another Claude session is not a prompt of {{OWNER}}'s: it neither grants nor
-clears (learn-018 b, learn-031, learn-052). A prompt with an approval phrase typed by
+clears (learn-018 b, learn-031, learn-052); text beside it clears and never
+grants (learn-071). A prompt with an approval phrase typed by
 {{OWNER}} (pasted blocks, fenced code and quoted lines are ignored; a negated
 approval vetoes) creates a grant for all governed classes; a short word alone
 ("ok", "va bene") leaves out `strong_only_classes` (learn-016 c). A journal closing
@@ -43,7 +44,11 @@ def main() -> int:
             session_id = "unknown-session"
         prompt = event.get("prompt") if isinstance(event.get("prompt"), str) else ""
         if approvals.is_task_notification(prompt):
-            return 0  # not {{OWNER}}'s turn: neither grants nor clears (learn-018 b, learn-031, learn-052)
+            # not {{OWNER}}'s turn: neither grants nor clears (learn-018 b, learn-031, learn-052). Text beside
+            # the notice may be the owner's: it never grants, and it ends the previous grant (learn-071)
+            if approvals.has_text_beside_notice(prompt):
+                approvals.clear_grant(root, cfg, session_id)
+            return 0
         now = now_local(cfg)
         approvals.clear_grant(root, cfg, session_id)
         res = approvals.classify_approval(prompt, cfg)

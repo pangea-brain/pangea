@@ -56,8 +56,9 @@ does it match `sandbox.excludedCommands` and run outside the Bash sandbox
 (migration 0009).
 
 Push script: `python3 .claude/skills/daily-journal/scripts/brain_push.py
-check | run --only <path> -m '<subject>' --co-author '<Claude model>'` on one line, in single
-quotes (a line break, `<address>`, double quote, apostrophe or accented letter is refused: plain ASCII; the script writes the Co-Authored-By line;
+check | run --only <path> --log '<journal line>' -m '<subject>' --co-author '<Claude model>'` on one line, in single
+quotes; `--log` (optional, repeatable) adds the entry at the end of today's `## Log` and commits the page too, so the
+journal needs no separate edit (a line break, `<address>`, double quote, apostrophe or accented letter is refused: plain ASCII; the script writes the Co-Authored-By line;
 `commit: null` = nothing committed, `note` says why) — blocking pre-checks, commit, push, remote verification (push and remote checks skipped in `local` git
 mode); JSON output, refusal is authoritative. Same bare
 command rule (migration 0010). Also used after a completed unit of work
@@ -226,8 +227,9 @@ however long the brain sat idle.
     while a Log line of the last 7 days records its failed check (golden
     runs cost credits).
   - `model-shadow`: the shadow nights reached a verdict; `pass`, `no-site`
-    or `stalled` → `stage … canary`, `fail` → `stage … held` and tell the
-    owner. `model-canary`: the 7-day window ended; apply the canary rule in
+    or `stalled` → `stage … canary`, only if a full golden gate passed on
+    that id (else leave it at shadow and name the open gate); `fail` →
+    `stage … held` and tell the owner. `model-canary`: the 7-day window ended; apply the canary rule in
     `.brain/evals/README.md` § Model moves → `trust` or `stage … held`.
     `model-held`: nothing to run; the briefing names the held family once
     a week. One Log line per decision.

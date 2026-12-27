@@ -87,6 +87,7 @@ class TestJournalCheckpoint(unittest.TestCase):
         self.assertTrue(blocked(out))
         self.assertIn("journal/2026/09/2026-09-26.md", out["reason"])
         self.assertIn("3 governed writes", out["reason"])
+        self.assertIn("complete answer to the owner's last message", out["reason"])  # learn-073
         code, out, _ = self.b.stop(T45)
         self.assertIsNone(out)
 

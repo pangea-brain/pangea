@@ -147,6 +147,7 @@ its pass rule first and decides on a fresh repeat; a rule changed after it needs
 ## 13. Git
 
 Commit (and push, once a private remote exists) after a completed unit of work and at journal close,
-only with this command, alone, on one line, in single quotes (a line break, `<address>`, apostrophe or
-accented letter is refused; the script adds the Co-Authored-By line); if it fails or is refused, tell {{OWNER}} what is not saved:
-`python3 .claude/skills/daily-journal/scripts/brain_push.py run --only <path> -m '<subject>' --co-author '<Claude model>'`
+only with this command, alone, on one line, in single quotes (no `<address>`, apostrophe or
+accented letter; it adds the Co-Authored-By line). `--log` writes and commits the journal line: no other
+edit or `git` call for it. If it fails or is refused, tell {{OWNER}} what is not saved:
+`python3 .claude/skills/daily-journal/scripts/brain_push.py run --only <path> --log '<what, why>' -m '<subject>' --co-author '<Claude model>'`

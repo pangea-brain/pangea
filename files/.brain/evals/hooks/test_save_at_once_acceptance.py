@@ -27,7 +27,8 @@ Rubric (test | requirement sentence | breaks if). `existing` = guards behaviour 
 | test_s2_non_user_said_cannot_retire_user_said | "does not retire a `user-said` memory for one that is not `user-said`: leaves both and tells the model" | an agent memory retires a user-said one, or the model is not told |
 | test_switch_off_disables_both_hooks | "With `enabled` false, neither hook does anything" | disabled config still files, indexes or blocks |
 | test_hooks_fail_open_on_garbage | "Hooks fail open, silently ... Exit 0 always" | garbage stdin gives non-zero exit or output |
-| test_s3_copies_each_document_type_byte_for_byte | "copies it byte for byte to `raw/owner/<name>/src-<yyyymmdd>-<name>.<ext>`" for the 8 extensions | a type missing, bytes altered, wrong path |
+| test_s3_copies_each_document_type_byte_for_byte | "copies it byte for byte to `raw/owner/<name>/src-<yyyymmdd>-<name>.<ext>`" for the 8 extensions (existing) | a type missing, bytes altered, wrong path, or a readable `.docx` (compressed XML) refused |
+| test_s3_unreadable_docx_not_copied_and_said | "Never copied, and said so to the model: ... a `.docx` whose text code cannot read" | a `.docx` that is not a zip, is truncated or has a corrupt `word/document.xml` stream is copied, gets a record, or is skipped silently; or every `.docx` is refused |
 | test_s3_meta_record_fields | the record carries `id`, `title`, `origin`... `supersedes` | a field missing or wrong (sha256, origin, authority...) |
 | test_s3_tells_model_path_and_wiki | "tells the model the path and that its useful points go to the wiki" | no additionalContext, or no path |
 | test_s3_same_content_nothing_new | "Same content: nothing new" | a second read (same or other session) adds a copy |
@@ -71,6 +72,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 import random
@@ -79,6 +81,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -160,6 +163,33 @@ class AcceptanceSaveAtOnceTests(unittest.TestCase):
     @staticmethod
     def blocked(out):
         return bool(out) and out.get("decision") == "block" and bool(out.get("reason"))
+
+    @staticmethod
+    def docx_bytes(text):
+        """A minimal real .docx: a deflated zip whose text is in word/document.xml."""
+        parts = {
+            "[Content_Types].xml":
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                '<Default Extension="xml" ContentType="application/xml"/>'
+                '<Override PartName="/word/document.xml" ContentType="application/'
+                'vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+            "_rels/.rels":
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+                'relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+            "word/document.xml":
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                '<w:body><w:p><w:r><w:t>%s</w:t></w:r></w:p></w:body></w:document>' % text,
+        }
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, xml in parts.items():
+                z.writestr(name, xml)
+        return buf.getvalue()
 
     def put(self, rel, data=None):
         p = self.root / rel
@@ -385,8 +415,12 @@ class AcceptanceSaveAtOnceTests(unittest.TestCase):
     def test_s3_copies_each_document_type_byte_for_byte(self):
         for ext in self.DOC_EXTS:
             name = "paper" + ext.strip(".")
-            data = bytes(self.rng.randrange(256) for _ in range(300)) if ext in (".pdf", ".docx") \
-                else f"Plain synthetic content for {ext}\n".encode()
+            if ext == ".pdf":
+                data = bytes(self.rng.randrange(256) for _ in range(300))
+            elif ext == ".docx":
+                data = self.docx_bytes("Plain synthetic content for a docx")
+            else:
+                data = f"Plain synthetic content for {ext}\n".encode()
             p = self.put(f"docs/{name}{ext}", data)
             before = len(self.raw_docs())
             self.read(p)
@@ -517,6 +551,39 @@ class AcceptanceSaveAtOnceTests(unittest.TestCase):
     def test_s3_empty_file_not_copied(self):
         self.assert_not_kept(self.put("docs/empty.md", b""))
         self.control()
+
+    def test_s3_unreadable_docx_not_copied_and_said(self):
+        good = self.docx_bytes("Synthetic readable report. " * 20)
+        with zipfile.ZipFile(io.BytesIO(good)) as z:
+            info = z.getinfo("word/document.xml")
+        # corrupt only the compressed text: the zip directory stays valid
+        off = info.header_offset
+        start = (off + 30 + int.from_bytes(good[off + 26:off + 28], "little")
+                 + int.from_bytes(good[off + 28:off + 30], "little"))
+        end = start + info.compress_size
+        bad = {
+            # not a zip: the header of an old binary or password-protected Word file, then noise
+            "not-a-zip": bytes.fromhex("d0cf11e0a1b11ae1") + bytes(self.rng.randrange(256) for _ in range(300)),
+            "truncated-zip": good[:len(good) // 2],
+            "corrupt-text-stream": good[:start] + b"\xff" * info.compress_size + good[end:],
+        }
+        for name, data in bad.items():
+            with self.subTest(name):
+                # the fixture is unreadable by the stdlib too
+                with self.assertRaises(Exception):
+                    with zipfile.ZipFile(io.BytesIO(data)) as z:
+                        z.read("word/document.xml")
+                p = self.put(f"docs/{name}.docx", data)
+                docs, metas = self.raw_docs(), self.raw_metas()
+                out = self.read(p, session=f"sess-{name}")
+                self.assertEqual(self.raw_docs(), docs, f"{name} must not be copied")
+                self.assertEqual(self.raw_metas(), metas, f"{name} must get no record")
+                self.assertTrue(self.ctx(out).strip(), f"{name}: must be said to the model")
+        # positive control: a readable .docx at another path is kept
+        before = len(self.raw_docs())
+        self.read(self.put("docs/readable-report.docx", good))
+        self.assertEqual(len(self.raw_docs()), before + 1, "a readable .docx was not kept")
+        self.assertIn(good, [d.read_bytes() for d in self.raw_docs()])
 
     def test_s3_session_written_file_not_a_document(self):
         p = self.put("docs/made-by-model.md", "Written by the model.\n")

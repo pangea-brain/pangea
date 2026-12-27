@@ -22,7 +22,7 @@ from brain_common import (  # noqa: E402
     BrainError, atomic_write, emit, find_root, iso, list_actions, load_config,
     now_local, read_stdin_json, runtime_dir, sha256_text,
 )
-from hook_text import safe_config, text  # noqa: E402
+from hook_text import LAST_MESSAGE, safe_config, text  # noqa: E402
 
 DEFAULT_EVERY = 15
 
@@ -73,9 +73,9 @@ def main() -> int:
                     f"constraint or decision that is not yet in memory/MEMORY.md, write it directly "
                     f"in memory/insights/ with its MEMORY.md line (trust: user-said only when you quote "
                     f"their words in sources, otherwise agent-written). A recurring correction of a "
-                    f"procedure goes through brain-memory § correct. If nothing qualifies, end the turn "
-                    f"without comment. Never ask {{OWNER}} about this nudge."
-                ),
+                    f"procedure goes through brain-memory § correct. If nothing qualifies, write "
+                    f"nothing. Never ask {{OWNER}} about this nudge."
+                ) + LAST_MESSAGE,
             })
         return 0
     except BrainError as exc:

@@ -1,6 +1,6 @@
 ---
 name: define-scope
-description: Guided setup of a personal brain in nine short phases, each written, shown and confirmed before the next. Use when .brain/scope.md is not approved, at the first session after install, or when the owner says their needs changed. Not for a single new request.
+description: Guided setup of a personal brain in nine short phases, each written, shown and confirmed before the next. Use when .brain/scope.md is not approved and the owner accepts it or brings no task, or when they say their needs changed. Not for a single new request.
 disable-model-invocation: true
 argument-hint: "[phase to resume from, if any]"
 compatibility: "Claude Code 2.1.112+ (AskUserQuestion for closed choices; numbered options in text elsewhere)"
@@ -23,10 +23,12 @@ record it as "default (model)".
   assumptions about {{OWNER}}'s job, role, sector, country or plans; asking
   for passwords, ID numbers, health or bank data; creating agents, routines
   or integrations.
-- **Triggers:** `.brain/scope.md` not `approved` at a session start (the
+- **Triggers:** `.brain/scope.md` not `approved` and {{OWNER}} accepts the
+  offer, asks for the setup, or opens with a greeting or no task (the
   CLAUDE.md personal profile has the model read this file and follow it,
   since the skill is not model-invocable); {{OWNER}} says the needs changed.
-  **Non-triggers:** a single new request (a skill nudge, not a new scope).
+  **Non-triggers:** a message that asks for something (do it first, 0.3.76);
+  a single new request (a skill nudge, not a new scope).
 - **Mode:** main context; plain words in the owner's language (the Italian phrases
   below are samples: say them in that language); files in English.
 - **Inputs:** the answers; `.brain/scope-prefill.md` if present (what

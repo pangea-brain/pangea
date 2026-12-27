@@ -81,8 +81,7 @@ metadata:
    prompt's command form carries it (personal-brain diary, 2026-11-21). The query
    and the URL are positional, never `--query`/`--url`: `search --provider
    exa -n 5 --max-chars 1500 "query"` and `scrape --provider exa --find
-   WORD URL` (`--find` takes one word, repeatable) (personal-brain diary and this
-   brain's Mac study, 2026-11-24: every researcher's first call failed).
+   WORD URL` (`--find` takes one word, repeatable).
    **A repository as primary source** (learn-056): the lead fetches it
    with bare `git fetch <url> <branch>` + `git archive` into `$TMPDIR`,
    extracting with `tar -x --exclude='.env*' --exclude='*.key'

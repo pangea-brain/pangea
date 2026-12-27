@@ -74,6 +74,7 @@ class TestReplyLanguage(unittest.TestCase):
         self.assertEqual(out["decision"], "block")
         self.assertIn("Italian", out["reason"])
         self.assertIn("forced run", out["reason"])
+        self.assertIn("one message that stands alone", out["reason"])  # learn-073: the answer comes last
         rc, out, _ = self.b.stop([user("riprendi"), assistant(EN)], active=True)
         self.assertIsNone(out)
 

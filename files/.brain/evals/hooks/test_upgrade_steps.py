@@ -14,6 +14,7 @@ Run from the brain root:
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -22,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_lints import PY, SRC, LintCase  # noqa: E402
+from test_lints import KERNEL_TREE_ENV, PY, SRC, Fixture, LintCase, clone_tree, template  # noqa: E402
 from test_memory_archive import note  # noqa: E402
 
 STEPS = SRC / ".claude/skills/daily-journal/scripts/upgrade_steps.py"
@@ -41,27 +42,44 @@ sys.exit(m.main())
 """
 
 
+def git_in(root, *args):
+    return subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
+                           "-c", "commit.gpgsign=false", *args],
+                          check=True, capture_output=True, text=True, timeout=60).stdout
+
+
+def build_old_layout(tmp: Path) -> None:
+    """A committed brain from before item 42: built once per process, cloned by each test."""
+    f = Fixture()
+    try:
+        f.empty_kernel()
+        f.w("memory/insights/p-live.md", note("p-live", supersedes="p-old"))
+        f.w("memory/insights/p-old.md", note("p-old", "superseded", superseded_by="p-live"))
+        f.w("memory/insights/p-gone.md", note("p-gone", "expired"))
+        f.w("memory/candidates/.gitkeep", "")
+        for rel in ("memory/README.md", DONE):
+            (f.root / rel).unlink(missing_ok=True)
+        for sub in ("archive", "topics"):  # a brain from before item 42 has neither
+            shutil.rmtree(f.root / "memory" / sub, ignore_errors=True)
+        git_in(f.root, "init", "-q")
+        git_in(f.root, "config", "core.trustctime", "false")  # a clone has new inodes and ctimes
+        git_in(f.root, "config", "core.checkStat", "minimal")
+        git_in(f.root, "add", "-A")
+        git_in(f.root, "commit", "-q", "-m", "base")
+        clone_tree(f.root, tmp / "brain")
+    finally:
+        f.cleanup()
+
+
 class UpgradeCase(LintCase):
     def setUp(self):
+        base = template(("old layout", os.environ.get(KERNEL_TREE_ENV)), build_old_layout)
         super().setUp()
-        self.f.empty_kernel()
-        w = self.f.w
-        w("memory/insights/p-live.md", note("p-live", supersedes="p-old"))
-        w("memory/insights/p-old.md", note("p-old", "superseded", superseded_by="p-live"))
-        w("memory/insights/p-gone.md", note("p-gone", "expired"))
-        w("memory/candidates/.gitkeep", "")
-        for rel in ("memory/README.md", DONE):
-            (self.f.root / rel).unlink(missing_ok=True)
-        for sub in ("archive", "topics"):  # a brain from before item 42 has neither
-            shutil.rmtree(self.f.root / "memory" / sub, ignore_errors=True)
-        self.git("init", "-q")
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "base")
+        shutil.rmtree(self.f.root)
+        clone_tree(base / "brain", self.f.root)
 
     def git(self, *args):
-        return subprocess.run(["git", "-C", str(self.f.root), "-c", "user.name=t", "-c", "user.email=t@t",
-                               "-c", "commit.gpgsign=false", *args],
-                              check=True, capture_output=True, text=True, timeout=60).stdout
+        return git_in(self.f.root, *args)
 
     def run_steps(self, *extra):
         # only the step under test: later releases add their own, with their own tests

@@ -13,10 +13,8 @@
 
 ## Parallel sessions
 
-{{OWNER}} may run several sessions here at once. Before committing, closing the journal or reporting a
-change you did not make, call `ListAgents`: with a live peer (`<folder>-*`), read
-`.brain/references/parallel-sessions.md` first; with none, an unexplained change is a finding: report it.
-Commit only your own paths: `brain_push.py run --only <path>`, one `--only` per path.
+Commit only your own paths, one `--only` per path. Before closing the journal, or if a change is not yours, call `ListAgents`: with a live peer (`<folder>-*`),
+read `.brain/references/parallel-sessions.md` first; with none, report the change as a finding.
 
 Session title: when the work is clear or changes, write `{{BRAIN_NAME}}: <work in 3-6 words, in the
 owner's language>` to `.brain/runtime.nosync/session-title/$CLAUDE_CODE_SESSION_ID`.

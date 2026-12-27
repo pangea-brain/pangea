@@ -11,8 +11,10 @@ remote, also on a repository without commits.
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -27,6 +29,10 @@ SRC = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SRC / ".claude/skills/daily-journal/scripts"))
 
 import brain_push  # noqa: E402
+
+# Every push lints the whole fixture, whose texts are nearly all the same from one test to the next: the scan is a
+# pure function of the text, so its answer is kept for an identical text (half of each push's time, 2026-12-23).
+brain_push.brain_lint.scan_secrets = functools.lru_cache(maxsize=None)(brain_push.brain_lint.scan_secrets)
 
 REMOTE_URL_RE = re.compile(r'"remote_url": "[^"]*"')
 SWITCH_RE = re.compile(r'"push_on_close": (true|false)')  # the kernel ships with false
@@ -44,35 +50,46 @@ def set_git(cfg: Path, key: str, value: str):
 
 
 # One copy for every fixture: hermetic in an installed brain (owner content stays behind, 0.3.60).
-from test_lints import copy_brain, fit_context_budget  # noqa: E402
+from test_lints import KERNEL_TREE_ENV, clone_tree, copy_brain, fit_context_budget, template  # noqa: E402
 
 
 def sh(cwd, *args):
     return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True).stdout
 
 
+def build_pushed_brain(tmp: Path) -> None:
+    """The fixture brain committed and pushed to a bare remote: built once per process, cloned by each test."""
+    root, remote = tmp / "brain", tmp / "remote.git"
+    copy_brain(SRC, root)
+    fit_context_budget(root)
+    (root / "memory" / "auto").mkdir(exist_ok=True)
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    sh(root, "init", "-q", "-b", "main")
+    for k, v in (("user.name", "Fixture"), ("user.email", "fixture@example.invalid"), ("commit.gpgsign", "false"),
+                 ("core.trustctime", "false"), ("core.checkStat", "minimal")):  # a clone has new inodes and ctimes
+        sh(root, "config", k, v)
+    sh(root, "remote", "add", "origin", str(remote))
+    sh(root, "add", "-A")
+    sh(root, "commit", "-q", "-m", "fixture")
+    sh(root, "push", "-q", "origin", "main")
+
+
 class PushCase(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="push fixture ✓ "))
-        self.root = self.tmp / "Brain ü"
-        copy_brain(SRC, self.root)
-        fit_context_budget(self.root)
-        self.root = self.root.resolve()
-        (self.root / "memory" / "auto").mkdir(exist_ok=True)
+        base = template(("pushed", os.environ.get(KERNEL_TREE_ENV)), build_pushed_brain)
+        clone_tree(base / "brain", self.tmp / "Brain ü")
+        clone_tree(base / "remote.git", self.tmp / "remote.git")
+        self.root = (self.tmp / "Brain ü").resolve()
         self.remote = self.tmp / "remote.git"
-        subprocess.run(["git", "init", "-q", "--bare", str(self.remote)], check=True)
         cfg = self.root / ".brain/config.md"
         text = REMOTE_URL_RE.sub(lambda m: '"remote_url": ' + json.dumps(str(self.remote)),
                                  cfg.read_text(encoding="utf-8"), count=1)
         cfg.write_text(SWITCH_RE.sub('"push_on_close": true', text, count=1), encoding="utf-8")
-        sh(self.root, "init", "-q", "-b", "main")
-        for k, v in (("user.name", "Fixture"), ("user.email", "fixture@example.invalid"),
-                     ("commit.gpgsign", "false")):
-            sh(self.root, "config", k, v)
-        sh(self.root, "remote", "add", "origin", str(self.remote))
-        sh(self.root, "add", "-A")
-        sh(self.root, "commit", "-q", "-m", "fixture")
-        sh(self.root, "push", "-q", "origin", "main")
+        sh(self.root, "remote", "set-url", "origin", str(self.remote))
+        sh(self.root, "add", ".brain/config.md")
+        sh(self.root, "commit", "-q", "--amend", "-m", "fixture")
+        sh(self.root, "push", "-q", "-f", "origin", "main")
         self.vis = "PRIVATE"
         self._orig_vis = brain_push.remote_visibility
         brain_push.remote_visibility = lambda url: self.vis
@@ -320,6 +337,68 @@ class TestBrainPush(PushCase):
     def test_visibility_needs_github_url(self):
         with self.assertRaises(brain_push.PushError):
             self._orig_vis("/local/path/remote.git")
+
+
+class TestHold(PushCase):
+    """learn-072: one switch holds every commit and push of the brain while an upgrade runs, and ends by itself."""
+
+    def hold_file(self):
+        return self.root / ".brain/runtime.nosync/git-hold.json"
+
+    def test_hold_refuses_then_release_lets_through(self):
+        (self.root / "journal").mkdir(exist_ok=True)
+        (self.root / "journal/note.md").write_text("x\n", encoding="utf-8")
+        before = sh(self.root, "rev-parse", "HEAD")
+        code, res = self.push("hold", "--minutes", "30", "--why", "upgrade run")
+        self.assertEqual((code, res["ok"]), (0, True), res)
+        code, res = self.push("run", "-m", "held")
+        self.assertEqual(code, 1, res)
+        self.assertTrue(any(p.startswith("hold: ") and "upgrade run" in p for p in res["problems"]), res)
+        self.assertEqual(sh(self.root, "rev-parse", "HEAD"), before)
+        self.assertEqual(self.push("release")[0], 0)
+        self.assertFalse(self.hold_file().exists())
+        code, res = self.push("run", "-m", "free")
+        self.assertEqual(code, 0, res)
+        self.assertEqual(self.push("release")[0], 0)  # nothing held: no error
+
+    def test_hold_ends_by_itself(self):
+        self.push("hold", "--minutes", "30", "--why", "upgrade run")
+        doc = json.loads(self.hold_file().read_text(encoding="utf-8"))
+        doc["until"] = "2020-01-01T00:00:00+00:00"
+        self.hold_file().write_text(json.dumps(doc), encoding="utf-8")
+        code, res = self.push("check")
+        self.assertEqual(code, 0, res)
+
+    def test_unreadable_hold_refuses_and_names_the_file(self):
+        self.hold_file().parent.mkdir(parents=True, exist_ok=True)
+        for bad in ("{", "[]", '{"until": 5}', '{"until": "2099-01-01T00:00:00"}'):
+            self.hold_file().write_text(bad, encoding="utf-8")
+            code, res = self.push("check")
+            self.assertEqual(code, 1, bad)
+            self.assertIn("git-hold.json", json.dumps(res), bad)
+
+    def test_a_live_hold_is_not_replaced(self):
+        self.push("hold", "--minutes", "120", "--why", "upgrade run")
+        before = self.hold_file().read_text(encoding="utf-8")
+        code, res = self.push("hold", "--minutes", "5", "--why", "other work")
+        self.assertEqual((code, res["ok"]), (1, False), res)
+        self.assertIn("upgrade run", res["refused"])
+        self.assertNotIn("brain_push.py release", res["refused"])  # a refusal never hands over the bypass
+        self.assertEqual(self.hold_file().read_text(encoding="utf-8"), before)
+
+    def test_hold_never_starts_during_a_push(self):
+        brain_push.lock.acquire(brain_push.lock.locks_dir(self.root), "git", owner="other-session", pid_bound=True)
+        old, brain_push.LOCK_WAIT_S = brain_push.LOCK_WAIT_S, 0
+        self.addCleanup(setattr, brain_push, "LOCK_WAIT_S", old)
+        code, res = self.push("hold", "--minutes", "5", "--why", "x")
+        self.assertEqual((code, res["mode"]), (1, "hold"), res)
+        self.assertFalse(self.hold_file().exists())
+
+    def test_length_is_limited(self):
+        for bad in ("0", "-5", "1441", "x"):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.push("hold", "--minutes", bad, "--why", "x")
+            self.assertFalse(self.hold_file().exists())
 
 
 class TestKernelNeedsPassingSuite(PushCase):

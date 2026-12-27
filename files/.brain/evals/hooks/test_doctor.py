@@ -491,5 +491,30 @@ class LibraryPathTest(unittest.TestCase):
         self.assertIn("check_library_path(", DOCTOR.read_text(encoding="utf-8").split("def main", 1)[1])
 
 
+
+class TestGitSettings(unittest.TestCase):
+    """learn-072: a git setting the push guard refuses is named here, not found out at the next push."""
+
+    def rows(self, root):
+        sys.path.insert(0, str(DOCTOR.parent))
+        import doctor
+        doctor.results.clear()
+        doctor.check_git_settings(root)
+        return list(doctor.results)
+
+    def test_names_the_setting_the_guard_refuses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.assertEqual(self.rows(root), [])  # no repository: nothing to say
+            git = ["git", "-C", str(root)]
+            subprocess.run([*git, "init", "-q"], check=True)
+            self.assertEqual([r["level"] for r in self.rows(root)], ["OK"])
+            subprocess.run([*git, "config", "extensions.worktreeConfig", "true"], check=True)
+            subprocess.run([*git, "config", "--worktree", "core.fsmonitor", "/bin/x"], check=True)
+            rows = self.rows(root)
+            self.assertEqual([r["level"] for r in rows], ["WARN"])
+            self.assertIn("core.fsmonitor", rows[0]["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()

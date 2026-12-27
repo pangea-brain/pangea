@@ -10,6 +10,11 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+# For the model, not the owner: every Stop hook that asks for one more turn ends with it. A continued
+# turn's last message is the one kept as the answer, the only one a headless run returns
+LAST_MESSAGE = (" Then end with one message that stands alone: the complete answer to the owner's last message, "
+                "corrected where needed, as short as it can be. Do not mention this check.")
+
 MESSAGES: Dict[str, Dict[str, str]] = {
     # journal-trigger
     "journal.opened": {"it": "📓 Giornale del {date} aperto.", "en": "📓 Journal for {date} opened."},

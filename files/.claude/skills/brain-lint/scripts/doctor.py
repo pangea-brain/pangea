@@ -15,6 +15,7 @@ Runs the checks the brain already has and puts them in one list:
   - library path (Linux only): an empty or relative LD_LIBRARY_PATH element those commands inherit;
   - migration secrets: after a migration's swap, the files the old folder held as
     secret by name (.brain/retired.nosync/secrets-to-copy.json) are in place;
+  - git, git settings: a first commit exists; no setting or file the push guard refuses;
   - pangea: whether the brain is connected to Pangea and how the last update went.
 Output: one line per check (OK / WARN / FAIL, then `fix:`), or JSON. Exit 1 if any
 FAIL. It never writes, installs or updates anything (the news digest rb-032, kernel 0.3.49).
@@ -337,6 +338,28 @@ def check_git(root: Path) -> None:
         add("OK", "git", "history present")
 
 
+def check_git_settings(root: Path) -> None:
+    """A repository setting the push guard refuses is named here, not found out at the next push (learn-072)."""
+    if not (root / ".git").exists():
+        return
+    try:
+        sys.path.insert(0, str(HOOKS_LIB))
+        import shell_guard
+        reason = shell_guard.repo_runs_programs(root, root)
+    except Exception as exc:  # noqa: BLE001 (a check that cannot run is itself a finding)
+        add("WARN", "git settings", f"could not be checked: {type(exc).__name__}: {exc}", LINT_FIX)
+        return
+    finally:
+        if sys.path and sys.path[0] == str(HOOKS_LIB):
+            sys.path.pop(0)
+    if reason:
+        add("WARN", "git settings", f"the push guard refuses this repository: {reason}",
+            "remove the setting or file named here (a setting: `git config --worktree --unset <key>`), "
+            "if nobody here set it on purpose")
+    else:
+        add("OK", "git settings", "nothing the push guard refuses")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default=str(HERE.parents[3]))
@@ -354,6 +377,7 @@ def main(argv=None) -> int:
     check_pangea(root)
     check_night(root)
     check_git(root)
+    check_git_settings(root)
     failed = any(r["level"] == "FAIL" for r in results)
     if a.json:
         print(json.dumps({"root": str(root), "ok": not failed, "results": results}, indent=1, ensure_ascii=False))

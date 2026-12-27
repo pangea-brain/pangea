@@ -46,7 +46,8 @@ Rules:
   update. Lint checks format and order; append-only is convention.
 - Substantial claims trace to `raw/` or are marked as inference (L0).
 - `validated` and above require at least one non-inference source.
-- No lifecycle transition beyond `emergent` without {{OWNER}}'s confirmation.
+- Lifecycle transitions beyond `emergent` are applied and logged in
+  `wiki/log.md`, with no confirmation (migration 0040); undo: `git revert`.
 - Links: relative Markdown links `[text](path.md)` only (Obsidian-compatible
   with "Use [[Wikilinks]]" off); `[[wikilinks]]` are not generated.
 

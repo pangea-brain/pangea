@@ -160,6 +160,47 @@ class AgentGuardTests(unittest.TestCase):
         for tool in ("Write", "Edit", "WebFetch"):
             self.deny("golden-runner", tool, {"file_path": str(self.f.scratch / "x.md")})
 
+    def test_golden_runner_lists_a_named_folder(self):
+        """learn-074: without Glob, a runner that cannot `ls` never finds a fixture file it was not told of."""
+        site = self.f.scratch / ".claude/skills/website"
+        for cmd in (f'ls "{site}"', f'ls -la "{site}"', f'ls -R "{site}"', f'ls -1 "{self.f.root}/.brain/evals/fixtures"'):
+            self.allow("golden-runner", "Bash", {"command": cmd})
+        for cmd in ("ls", "ls -la", f'ls "{self.f.scratch}"', f'ls "{OUTSIDE}/wiki"', "ls ..", f'ls "{self.f.scratch}/.brain/evals/golden"',
+                    f'ls "{self.f.scratch}/.BRAIN/evals/Golden"', f'ls "{self.f.scratch}/.brain/evals"',
+                    f'ls -R "{self.f.scratch}"', f'ls -lR "{self.f.scratch}/.brain"', f'ls --recursive "{self.f.scratch}"',
+                    f'ls "{site}" "{OUTSIDE}/wiki"', f'ls "{site}" | head', f'ls "{site}"; ls /', f"ls {site}/*",
+                    f"ls {self.f.scratch}/.brain/evals/g?lden", "ls ~", f'lsof "{site}"', f'find "{site}"',
+                    f'cat "{site}/SKILL.md"', f'ls -D "{site}"', f'ls -lRaD "{site}"', f'ls -I "{site}"', f'ls -w "{site}"',
+                    f'ls -RL "{site}"', f'ls -H "{site}"', f"ls {self.f.scratch}/.brain/evals/gol(d)en",
+                    "ls /tmp/x/.brain/evals/gol(d)en", "ls /tmp/^x", "ls /tmp -D /tmp", f'ls "{site}"\nls /', 'ls "$HOME"',
+                    'ls "`pwd`"', f'ls "{site}" > /tmp/x', f'ls "{site}" "', f'ls -- "{site}"', "ls =ls"):
+            self.deny("golden-runner", "Bash", {"command": cmd})
+
+    def test_golden_runner_lists_unquoted_and_single_quoted(self):
+        with tempfile.TemporaryDirectory(prefix="plain-") as tmp:
+            for cmd in (f"ls {Path(tmp).resolve()}", f"ls -la '{Path(tmp).resolve()}'"):
+                self.allow("golden-runner", "Bash", {"command": cmd})
+
+    def test_golden_runner_report_is_kept(self):
+        """A report the lead's session loses (a compaction) stays on disk; other agents' reports are not kept."""
+        folder = self.f.root / ".brain/runtime.nosync/golden-reports"
+        shutil.rmtree(folder, ignore_errors=True)  # the fixture is shared: another test may have handed back
+        self.allow("code-reviewer", "SubagentHandback", {"message": "review"})
+        self.assertFalse(folder.exists())
+        for text in ("## Task 1 — è fatto", "second"):
+            self.allow("golden-runner", "SubagentHandback", {"message": text})
+        kept = sorted(p.read_text(encoding="utf-8") for p in folder.iterdir())
+        self.assertEqual(kept, ["## Task 1 — è fatto\n", "second\n"])
+
+    def test_golden_runner_report_is_returned_when_it_cannot_be_kept(self):
+        blocked = self.f.root / ".brain/runtime.nosync/golden-reports"
+        shutil.rmtree(blocked, ignore_errors=True)
+        blocked.parent.mkdir(parents=True, exist_ok=True)
+        blocked.write_text("a file in the way", encoding="utf-8")
+        self.addCleanup(blocked.unlink)
+        self.allow("golden-runner", "SubagentHandback", {"message": "x"})
+        self.allow("golden-runner", "SubagentHandback", {})
+
     def test_golden_runner_bash(self):
         wc = self.f.scratch / ".claude/skills/source-watch/scripts/watch_check.py"
         self.allow("golden-runner", "Bash", {"command": f'python3 "{wc}" --root "{self.f.scratch}" --dry-run'})
