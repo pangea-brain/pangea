@@ -190,6 +190,9 @@ memory or the skill, `replaces` = the rule's words copied exactly from its line;
 from its description below or from the skill's text as the session shows it), never an add. A skill lesson comes from a session that used the skill where the owner
 then corrected the result, or a step failed and was retried: target that skill. Not one-off facts, not summaries of what was done, nothing about
 permissions, sandbox, settings, hooks, gates, approvals or secrets (a human decides those).
+Never repeat, in any field or note, any part of a password, key or token, not even its first
+characters, nor what the owner said about anyone's health, mood or private life: leave it out,
+and at most say that something was left out.
 At most 5 operations per session; zero is a good answer when nothing qualifies.
 
 Each operation:

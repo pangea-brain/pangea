@@ -69,7 +69,8 @@ Policies (POLICIES below):
   passes, as before the migration.
 - All agents: ToolSearch (it only loads tool schemas) and SubagentHandback
   (it only returns the report to the lead, learn-054) are allowed; the
-  golden-runner's report is also kept in `runtime.nosync/golden-reports/`; Bash
+  golden-runner's report is also kept in `runtime.nosync/golden-reports/`, and
+  its Read, Grep, Glob and Bash calls in `calls-<date>.jsonl` there; Bash
   arguments may not contain ; & | < > ` $ \\ or a newline.
 
 Limits: Bash checks are string matching; they hold only with the
@@ -97,7 +98,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "_lib"))
 _IMPORT_ERROR = None
 try:
     import agent_memory  # noqa: E402
-    from brain_common import (BrainError, atomic_write, emit, find_root, log_hook_error,  # noqa: E402
+    from brain_common import (BrainError, append_line, atomic_write, emit, find_root, log_hook_error,  # noqa: E402
                               read_stdin_json, runtime_path)
     from secret_patterns import SECRET_FILE_RE  # noqa: E402
 except Exception as _exc:  # noqa: BLE001 - any failure of a helper refuses every call
@@ -1151,9 +1152,29 @@ def keep_report(data: dict, ti: dict) -> None:
         text = "\n\n".join(v for v in ti.values() if isinstance(v, str))
         folder = runtime_path(find_root(data), "golden-reports")
         folder.mkdir(parents=True, exist_ok=True)
-        atomic_write(folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 10**9:09d}.md", text + "\n")
+        who = re.sub(r"[^A-Za-z0-9]", "", str(data.get("agent_id") or ""))[:40]  # joins the report to its call log
+        name = f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 10**9:09d}{'-' + who if who else ''}.md"
+        atomic_write(folder / name, text + "\n")
     except Exception as exc:  # noqa: BLE001 - the report still reaches the lead
         log_hook_error("agent-guard", f"golden report not kept ({type(exc).__name__})")
+
+
+def keep_call(data: dict, tool: str, ti: dict, reason: str | None) -> None:
+    """Log what a golden run asked for, so a grader need not rely on the run's own account (gate 5,
+    2026-12-27); inputs only, never what the call returned. A failure never changes the verdict."""
+    try:
+        import json
+        from transcripts import redact  # here, not at the top: a broken helper costs the log, not the verdict
+        given = {k: redact(v) if isinstance(v, str) else v for k, v in list(ti.items())[:20]
+                 if len(k) <= 100 and isinstance(v, (str, int, float, bool))}
+        row = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "agent_id": data.get("agent_id"), "tool": tool,
+               "denied": bool(reason),
+               "input": {k: (v[:2000] + f"[cut, {len(v)} characters]" if isinstance(v, str) and len(v) > 2000 else v)
+                         for k, v in given.items()}}
+        append_line(runtime_path(find_root(data), "golden-reports") / f"calls-{time.strftime('%Y%m%d')}.jsonl",
+                    json.dumps(row))  # ASCII: no odd character can break a line or the write
+    except Exception as exc:  # noqa: BLE001 - the verdict stands without the log
+        log_hook_error("agent-guard", f"golden call not logged ({type(exc).__name__})")
 
 
 def _judge(argv: list[str], agent: str) -> int:
@@ -1174,34 +1195,42 @@ def _judge(argv: list[str], agent: str) -> int:
             keep_report(data, ti)
         return 0
     try:
+        reason = _verdict(agent, policy, data, tool, ti, cwd)
+    except Exception as exc:  # noqa: BLE001 - every failure of the judgement refuses
+        reason = f"the guard failed while judging this call ({type(exc).__name__}); refused"
+    if agent == "golden-runner":
+        keep_call(data, tool, ti, reason)
+    return deny(agent, reason) if reason else 0
+
+
+def _verdict(agent: str, policy: dict, data: dict, tool: str | None, ti: dict, cwd: str | None) -> str | None:
+    """The reason to deny the call, or None to allow it."""
+    try:
         root = find_root(data)
     except (BrainError, OSError) as exc:
-        return deny(agent, f"brain root not found: {exc}")
+        return f"brain root not found: {exc}"
     # agent memory first: the runtime adds Read/Write/Edit for it (migration 0041)
     handled, reason = agent_memory.guard_decision(data, root, agent)
     if handled:
-        return deny(agent, reason) if reason else 0
+        return reason or None
     if policy.get("memory_only"):
         if tool in WRITING_TOOLS:
-            return deny(agent, f"{tool!r} only in your own agent memory directory (the guard the migration gave you)")
-        return 0
+            return f"{tool!r} only in your own agent memory directory (the guard the migration gave you)"
+        return None
     if tool not in policy["tools"]:
-        return deny(agent, f"tool {tool!r} is not in this agent's policy")
+        return f"tool {tool!r} is not in this agent's policy"
     if tool == "Bash":
         cmd = ti.get("command")
         if not isinstance(cmd, str) or not cmd.strip():
-            return deny(agent, "missing command")
-        reason = check_bash(agent, policy["bash"], cmd, root, cwd)
-        return deny(agent, reason) if reason else 0
+            return "missing command"
+        return check_bash(agent, policy["bash"], cmd, root, cwd)
     if tool in ("Read", "Grep", "Glob"):
-        reason = check_path(agent, policy, tool, ti, root, cwd)
-        return deny(agent, reason) if reason else 0
+        return check_path(agent, policy, tool, ti, root, cwd)
     if tool in ("Write", "Edit"):
         if policy.get("writes") != "temp":
-            return deny(agent, f"tool {tool!r} is not in this agent's policy")
-        reason = check_write(ti, root, cwd)
-        return deny(agent, reason) if reason else 0
-    return 0  # WebFetch, WebSearch
+            return f"tool {tool!r} is not in this agent's policy"
+        return check_write(ti, root, cwd)
+    return None  # WebFetch, WebSearch
 
 
 if __name__ == "__main__":

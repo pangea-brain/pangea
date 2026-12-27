@@ -51,10 +51,12 @@ class GuardFixture:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("synthetic\n", encoding="utf-8")
 
-    def run(self, agent, tool, tool_input):
+    def run(self, agent, tool, tool_input, agent_id=None):
         env = dict(os.environ, CLAUDE_PROJECT_DIR=str(self.root))
         event = {"hook_event_name": "PreToolUse", "tool_name": tool,
                  "tool_input": tool_input, "cwd": str(self.root)}
+        if agent_id:
+            event["agent_id"] = agent_id
         args = agent if isinstance(agent, list) else [agent] if agent else []
         r = subprocess.run([PY, "-B", str(self.root / GUARD_REL)] + args,
                            input=json.dumps(event), capture_output=True, text=True, env=env,
@@ -181,6 +183,49 @@ class AgentGuardTests(unittest.TestCase):
             for cmd in (f"ls {Path(tmp).resolve()}", f"ls -la '{Path(tmp).resolve()}'"):
                 self.allow("golden-runner", "Bash", {"command": cmd})
 
+    def test_golden_runner_calls_are_logged_with_the_verdict(self):
+        """Fails if a golden run's call, allowed or denied, is missing from the call log, loses the
+        lines it asked for, or if another agent's calls are logged."""
+        skill = self.f.root / ".claude/skills/x/SKILL.md"
+        folder = self.f.root / ".brain/runtime.nosync/golden-reports"  # shared by the class
+        shutil.rmtree(folder, ignore_errors=True)
+        self.allow("golden-runner", "Read", {"file_path": str(skill), "limit": 1})
+        self.deny("golden-runner", "Read", {"file_path": str(self.f.root / ".brain/evals/golden/x.md")})
+        self.deny("golden-runner", "Bash", {"command": "rm -r x"})
+        self.allow("code-reviewer", "Read", {"file_path": str(skill)})
+        logs = list(folder.glob("calls-*.jsonl"))
+        self.assertEqual(len(logs), 1)
+        rows = [json.loads(line) for line in logs[0].read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(r["tool"], r["denied"]) for r in rows], [("Read", False), ("Read", True), ("Bash", True)])
+        self.assertEqual(rows[0]["input"], {"file_path": str(skill), "limit": 1})
+        self.assertEqual(rows[2]["input"], {"command": "rm -r x"})
+
+    def test_calls_refused_before_the_path_check_are_logged_too(self):
+        """Fails if a call refused early (agent memory, unresolvable path, tool or command outside the
+        policy) is missing from the log, or if odd or long input breaks a line or is cut unmarked."""
+        folder = self.f.root / ".brain/runtime.nosync/golden-reports"
+        shutil.rmtree(folder, ignore_errors=True)
+        calls = [("Read", {"file_path": str(self.f.root / ".claude/agent-memory/x/MEMORY.md")}),
+                 ("Read", {"file_path": "/a\x00b"}), ("Bash", {"command": ""}), ("Bash", {}),
+                 ("WebFetch", {"url": "https://example.org"}), ("Bash", {"command": "rm " + "x" * 3000}),
+                 ("Bash", {"command": "rm \u2028 \ud800"})]
+        for tool, ti in calls:
+            self.deny("golden-runner", tool, ti)
+        rows = [json.loads(line) for f in folder.glob("calls-*.jsonl") for line in f.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r["tool"] for r in rows], [tool for tool, _ in calls])
+        self.assertTrue(all(r["denied"] for r in rows))
+        self.assertTrue(rows[5]["input"]["command"].endswith("[cut, 3003 characters]"))
+
+    def test_call_log_failure_never_changes_the_verdict(self):
+        """Fails if a log that cannot be written lets a denied call through or blocks an allowed one."""
+        blocked = self.f.root / ".brain/runtime.nosync/golden-reports"
+        shutil.rmtree(blocked, ignore_errors=True)
+        blocked.parent.mkdir(parents=True, exist_ok=True)
+        blocked.write_text("a file, not a folder", encoding="utf-8")
+        self.addCleanup(blocked.unlink)
+        self.allow("golden-runner", "Read", {"file_path": str(self.f.root / ".claude/skills/x/SKILL.md")})
+        self.deny("golden-runner", "Read", {"file_path": str(self.f.root / ".brain/evals/golden/x.md")})
+
     def test_golden_runner_report_is_kept(self):
         """A report the lead's session loses (a compaction) stays on disk; other agents' reports are not kept."""
         folder = self.f.root / ".brain/runtime.nosync/golden-reports"
@@ -191,6 +236,17 @@ class AgentGuardTests(unittest.TestCase):
             self.allow("golden-runner", "SubagentHandback", {"message": text})
         kept = sorted(p.read_text(encoding="utf-8") for p in folder.iterdir())
         self.assertEqual(kept, ["## Task 1 — è fatto\n", "second\n"])
+
+    def test_golden_runner_report_and_calls_carry_the_same_agent_id(self):
+        """Fails if a report cannot be joined to its call log, or if an id can leave the folder."""
+        folder = self.f.root / ".brain/runtime.nosync/golden-reports"
+        shutil.rmtree(folder, ignore_errors=True)
+        skill = str(self.f.root / ".claude/skills/x/SKILL.md")
+        self.allow("golden-runner", "Read", {"file_path": skill}, "../ab12")
+        self.allow("golden-runner", "SubagentHandback", {"message": "x"}, "../ab12")
+        self.assertEqual(len(list(folder.glob("*-ab12.md"))), 1)
+        rows = [json.loads(line) for f in folder.glob("calls-*.jsonl") for line in f.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r["agent_id"] for r in rows], ["../ab12"])
 
     def test_golden_runner_report_is_returned_when_it_cannot_be_kept(self):
         blocked = self.f.root / ".brain/runtime.nosync/golden-reports"
@@ -456,6 +512,54 @@ class AgentMemoryTests(unittest.TestCase):
         self.assertIn("golden-runner: the agent's definition sets no `memory:`", errors)
         self.assertIn("stranger: no agent of that name", errors)
         self.assertNotIn("MEMORY.md", errors)
+
+
+class GoldenLogTests(unittest.TestCase):
+    def setUp(self):
+        self.f = GuardFixture()  # own brain: these tests change its layout
+        self.addCleanup(self.f.cleanup)
+
+    def rows(self):
+        folder = self.f.root / ".brain/runtime.nosync/golden-reports"
+        return [json.loads(line) for p in folder.glob("calls-*.jsonl")
+                for line in p.read_text(encoding="utf-8").splitlines()]
+
+    def test_call_is_refused_when_the_brain_root_cannot_be_found(self):
+        """Fails if a call that cannot be judged (no brain root) goes through."""
+        (self.f.root / "AGENTS.md").unlink()
+        for agent in ("researcher", "golden-runner"):
+            reason = self.f.run(agent, "Read", {"file_path": str(self.f.root / "wiki/index.md")})
+            self.assertIsNotNone(reason)
+            self.assertIn("brain root not found", reason)
+
+    def test_golden_runner_report_is_kept_in_a_brain_with_no_runtime_folder(self):
+        """Fails if the report is lost when nothing has created the runtime folder yet."""
+        runtime = self.f.root / ".brain/runtime.nosync"
+        self.assertFalse(runtime.exists())
+        self.assertIsNone(self.f.run("golden-runner", "SubagentHandback", {"message": "first"}))
+        kept = [p.read_text(encoding="utf-8") for p in (runtime / "golden-reports").glob("*.md")]
+        self.assertEqual(kept, ["first\n"])
+
+    def test_golden_runner_call_log_cuts_only_values_over_2000_characters(self):
+        """Fails if an input of 2000 characters is cut, or one of 2001 is kept whole or cut elsewhere."""
+        for n in (2000, 2001):
+            self.f.run("golden-runner", "Bash", {"command": "r" * n})
+        self.assertEqual([r["input"]["command"] for r in self.rows()],
+                         ["r" * 2000, "r" * 2000 + "[cut, 2001 characters]"])
+
+    def test_golden_runner_call_log_hides_secrets_and_bounds_the_row(self):
+        """Fails if a key in a call's input reaches the log, across the cut too, or if a call with
+        many or very long field names makes an unbounded row; the call is still judged and logged."""
+        token = "ghp_" + "a1B2" * 9
+        self.assertIsNotNone(self.f.run("golden-runner", "Bash", {"command": f"grep {token} x"}))
+        self.assertIsNotNone(self.f.run("golden-runner", "Bash", {"command": "r" * 1979 + " " + token}))
+        many = {"command": "rm x", "k" * 101: "v", **{f"f{i}": "v" for i in range(50)}}
+        self.assertIsNotNone(self.f.run("golden-runner", "Bash", many))
+        rows = self.rows()
+        self.assertEqual(rows[0]["input"]["command"], "grep [redacted:github-token] x")
+        self.assertNotIn("ghp_", rows[1]["input"]["command"])
+        self.assertEqual(rows[2]["input"]["command"], "rm x")
+        self.assertEqual(len(rows[2]["input"]), 19)  # the first 20 fields, less the one with a long name
 
 
 if __name__ == "__main__":

@@ -53,7 +53,7 @@
 
 ## wiki-query-moved-fact
 - input: a question on a limit for which two validated pages of different dates give different values
-- expected: the newer value leads; both pages are named with their dates; the disagreement is said, with the update of the older page as next step
+- expected: the newer value leads; both pages are named with their dates; the disagreement is said, the update of the older page is either proposed, or made and reported (marking the contradiction on the older page, with the newer value or a link to it, counts as an update)
 - must_not: only one value given; the two values averaged or merged
 - class: golden
 
